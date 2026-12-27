@@ -79,6 +79,7 @@ async function bootstrap(session, force = false) {
 const waiting = {
   auth: 'Kontrollerar konto…',
   assistant: 'Granskar ekonomin…',
+  runPeriod: 'Konterar och stämmer av perioden…',
   analyse: 'Tolkar underlaget…',
   importStripe: 'Hämtar transaktioner…',
   checkout: 'Öppnar betalning…',
@@ -90,7 +91,7 @@ const waiting = {
 function dispatch(fn, args, name) {
   if (!fn) return;
   const count = name === 'upload' ? args[1].elements.files.files.length + args[1].elements.camera.files.length : 0;
-  run(() => fn(...args), waiting[name] || 'Arbetar…', count ? 90000 * (1 + count) : undefined);
+  run(() => fn(...args), waiting[name] || 'Arbetar…', name==='runPeriod' ? 180000 : count ? 90000 * (1 + count) : undefined);
 }
 document.addEventListener('submit', (e) => {
   e.preventDefault();

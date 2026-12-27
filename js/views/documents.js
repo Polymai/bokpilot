@@ -82,7 +82,7 @@ function documentsView() {
                     'accept="image/jpeg,image/png" capture="environment"',
                   ),
                 ) +
-                '<p>Varje ny PDF, JPG eller PNG skickas till OpenAI för analys. Du granskar förslaget innan något bokförs. Max 15 MB per fil.</p>',
+                '<p>Varje ny PDF, JPG eller PNG skickas till OpenAI för analys. Uppladdningen bokför ingenting. Granska själv eller starta kontering hos AI-ekonomen. Max 15 MB per fil.</p>',
               'Ladda upp och analysera',
             ),
           S.page === 'in' ? link('editor', 'Skapa kundfaktura', 'Plus', 'button') : '',

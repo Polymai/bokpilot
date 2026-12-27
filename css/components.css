@@ -706,3 +706,10 @@ div.invoice-preview > p {
 @media (max-width: 560px) {
   .stripe-tabs a { padding:8px; font-size:13px; }
 }
+.run-stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px; margin:18px 0; }
+.run-stats div { padding:14px 16px; background:#edf6f5; color:#103c41; border-radius:12px; }
+.run-stats div:last-child { background:#f7f3e8; color:#58461d; }
+.run-stats strong { display:block; font-size:26px; }
+.run-stats span { font-size:14px; }
+.run-done { margin-top:16px; overflow-wrap:anywhere; }
+.run-done summary { padding:8px 0; font-weight:600; cursor:pointer; }

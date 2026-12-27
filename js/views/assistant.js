@@ -1,3 +1,144 @@
+function periodReport(run) {
+  const r = run.result;
+  const posted = r.done.filter((x) => x.id && x.kind !== 'voucher');
+  const matched = r.done.filter((x) => !['stripe', 'document'].includes(x.kind));
+  const pending = r.done.filter((x) => !x.id);
+  const title =
+    'Körning ' + new Date(run.created_at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
+  return panel(
+    title,
+    '<p>' +
+      esc(r.start_day) +
+      ' – ' +
+      esc(r.end_day) +
+      ' · ' +
+      r.stripe +
+      ' Stripe-transaktioner, ' +
+      r.bank +
+      ' bankrader och ' +
+      r.documents +
+      ' underlag att behandla vid start.</p>' +
+      '<div class="run-stats">' +
+      [
+        ['Nya verifikationer', posted.length],
+        ['Bankmatchningar', matched.length],
+        ['Att utreda', r.missing.length],
+      ]
+        .map(([label, n]) => '<div><strong>' + n + '</strong><span>' + label + '</span></div>')
+        .join('') +
+      '</div>' +
+      (pending.length
+        ? '<p>' + pending.length + ' fakturor registrerade i väntan på betalning enligt kontantmetoden.</p>'
+        : '') +
+      '<h3>Det här återstår</h3>' +
+      table(
+        ['Datum', 'Referens', 'Orsak', ''],
+        r.missing.map(([path, day, ref, reason]) => [esc(day), esc(ref), esc(reason), link(path, 'Öppna')]),
+        'Inga avvikelser hittades i kontrollerade poster.',
+      ) +
+      (r.done.length
+        ? '<details class="run-done"><summary>Konteringar och matchningar · ' +
+          r.done.length +
+          '</summary>' +
+          table(
+            ['Datum', 'Underlag', 'Konto och belopp', 'Verifikation'],
+            r.done.map((x) => {
+              const v = x.id && findRow('vouchers', x.id);
+              return [
+                esc(x.day),
+                esc(x.ref),
+                v
+                  ? journal(v.id)
+                      .map((l) => esc(l.account) + ' · ' + money(l.amount))
+                      .join('<br>')
+                  : 'Inväntar betalning',
+                v
+                  ? link('accounting/' + v.id, v.series + v.number)
+                  : x.doc
+                    ? link('review/' + x.doc, 'Underlag')
+                    : '–',
+              ];
+            }),
+          ) +
+          '</details>'
+        : ''),
+  );
+}
+function periodAutomation() {
+  const [from, to] = period(),
+    con = data('connections')[0];
+  const reports = data('analyses')
+    .filter(
+      (a) =>
+        a.model === 'bokpilot-rules-v1' &&
+        a.result.intent === 'period-run' &&
+        a.result.start_day === from &&
+        a.result.end_day === to,
+    )
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const selected = reports.find((a) => a.id === S.param) || reports[0];
+  const sync = admin() && con && con.key_mode !== 'test';
+  const bankCount = data('bank_rows').filter(within).length;
+  return (
+    panel(
+      'Kontera och stäm av',
+      '<p><strong>' +
+        esc(company().name) +
+        '</strong> · ' +
+        from +
+        ' – ' +
+        to +
+        '</p>' +
+        '<p>Bokpilot bokför entydiga Stripe-betalningar, avgifter och styrkta inköp direkt. Bankrader matchas mot underlag och utbetalningar. Oklara poster lämnas öppna.</p>' +
+        (bankCount
+          ? ''
+          : empty(
+              'Inga bankrader för perioden. Importera ett kontoutdrag för att kunna matcha insättningar och betalningar.',
+            )) +
+        (sync
+          ? '<p>Stripe synkroniseras före bokföring.</p>'
+          : '<p>Körningen använder redan importerade uppgifter. Testtransaktioner bokförs inte.</p>') +
+        row(
+          btn('runPeriod', 'Starta kontering', from + '/' + to, 'primary'),
+          link('bank', 'Importera kontoutdrag'),
+          link('stripe', 'Öppna Stripe'),
+        ) +
+        (reports.length > 1
+          ? '<details class="run-done"><summary>Tidigare körningar för perioden</summary>' +
+            reports
+              .map((a) =>
+                row(
+                  link('assistant/' + a.id, new Date(a.created_at).toLocaleString('sv-SE')),
+                  esc(a.result.missing.length) + ' att utreda',
+                ),
+              )
+              .join('') +
+            '</details>'
+          : ''),
+    ) + (selected ? periodReport(selected) : '')
+  );
+}
+actions.runPeriod = async (range, el) => {
+  const w = S.w,
+    [from, to] = period(),
+    con = data('connections')[0],
+    signal = S.busy.signal;
+  if (!book() || range !== from + '/' + to) throw Error('Kontrollera behörighet och vald period.');
+  if (admin() && con && con.key_mode !== 'test') {
+    $('#busy strong').textContent = 'Hämtar Stripe-underlag…';
+    await edge('stripe-import', { from: plusDays(from, -1), to, connection_id: con.id });
+  }
+  signal.throwIfAborted();
+  if (w !== S.w || period().join('/') !== range || S.page !== 'assistant') return;
+  $('#busy strong').textContent = 'Konterar och stämmer av perioden…';
+  const run = await finance('run-period', { from, to }, requestId(el));
+  if (w !== S.w) return;
+  await refresh();
+  if (w !== S.w) return;
+  if (S.page === 'assistant' && period().join('/') === range) go('assistant/' + run.id);
+  render();
+  if (S.page !== 'assistant') notify('Periodkörningen är klar. Rapporten finns hos AI-ekonomen.');
+};
 views.assistant = () => {
   if (!write())
     return panel(
@@ -7,9 +148,10 @@ views.assistant = () => {
         .join('') || empty('Inga öppna kontroller för perioden.'),
     );
   let answers = data('analyses')
-    .filter((x) => !x.document_id)
+    .filter((x) => !x.document_id && x.model !== 'bokpilot-rules-v1')
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return (
+    (book() ? periodAutomation() : '') +
     panel(
       'Vad vill du ha hjälp med?',
       formBox(
