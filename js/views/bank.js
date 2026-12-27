@@ -3,6 +3,7 @@ views.bank = () => {
       .filter(within)
       .sort((a, b) => b.day.localeCompare(a.day) || b.position_no - a.position_no),
     bal = rows.find((x) => x.balance !== null)?.balance,
+    stripeHits = new Map(stripeCandidates().map(({ p, b }) => [b.id, p])),
     booked = sumAccounts(/^1930$/, 'ending');
   return (
     (write()
@@ -27,7 +28,10 @@ views.bank = () => {
           ['Datum', 'Referens', 'Belopp', 'Återstår', ''],
           rows.map((b) => [
             b.day,
-            esc(b.reference),
+            esc(b.reference) +
+              (stripeHits.has(b.id)
+                ? '<br>' + link('stripe/payouts', 'Möjlig Stripe-utbetalning · ' + stripeHits.get(b.id).day)
+                : ''),
             numberCell(b.amount),
             numberCell(Math.abs(b.amount) - b.allocated),
             Math.abs(b.amount) === b.allocated
@@ -55,13 +59,27 @@ views.bank = () => {
     )
   );
 };
+async function bankText(file) {
+  const bytes = await file.arrayBuffer();
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
 forms.bankFile = async (p) => {
   const f = p.file;
   if (f.size > 8000000) throw Error('Max 8 MB.');
   let pdf = /\.pdf$/i.test(f.name),
     raw = /\.csv$/i.test(f.name)
-      ? csvRows(await f.text())
+      ? csvRows(await bankText(f))
       : (await edge('bank-file', { file: await base64(f), pdf })).rows;
+  if (raw.length < 2) throw Error('Hittade inga transaktioner.');
+  const header = raw.findIndex(
+    (cells) =>
+      cells.some((x) => /datum|date/i.test(x)) && cells.some((x) => /belopp|amount|debet|kredit/i.test(x)),
+  );
+  if (header > 0) raw = raw.slice(header);
   if (raw.length < 2) throw Error('Hittade inga transaktioner.');
   let headers = raw.shift();
   S.bank = { name: f.name, raw, headers, pdf };
@@ -88,7 +106,7 @@ function bankPreview() {
         grid(
           ...[
             ['day', 'Datum', /datum|date/i],
-            ['reference', 'Referens', /text|ref|namn|beskriv/i],
+            ['reference', 'Referens', /text|ref|namn|beskriv|meddelande|förklaring/i],
             ['amount', 'Belopp', /belopp|amount/i],
             ['debit', 'Debet', /debet/i],
             ['credit', 'Kredit', /kredit/i],
@@ -177,14 +195,24 @@ actions.dismiss = (id, el) => commit('dismiss', { id }, requestId(el));
 actions.match = (id) => {
   let b = findRow('bank_rows', id),
     opts = targets()
-      .filter((t) => t.amount * b.amount > 0)
-      .map((t) => [t.kind + '/' + t.id, t.party + ' · ' + (t.ref || '') + ' · ' + money(t.amount)]);
+      .filter(
+        (t) => t.amount * b.amount > 0 && (t.kind !== 'payout' || (t.amount === b.amount && !b.allocated)),
+      )
+      .map((t) => [
+        t.kind + '/' + t.id,
+        t.party +
+          ' · ' +
+          (t.ref || '') +
+          ' · ' +
+          money(t.amount) +
+          (t.kind === 'payout' ? ' · ' + t.day : ''),
+      ]);
   dialog(
     'Matcha eller delmatcha',
     opts.length
       ? formBox(
           'match',
-          select('target', 'Underlag eller verifikation', opts) +
+          select('target', 'Underlag eller verifikation', [['', 'Välj underlag'], ...opts], '') +
             amount('amount', 'Belopp', (Math.abs(b.amount) - b.allocated) / 100),
           'Godkänn',
           id,

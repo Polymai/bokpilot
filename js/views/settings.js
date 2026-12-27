@@ -86,6 +86,13 @@ views.settings = () => {
               'settings',
               `<p>${esc(c.org)} · ${c.method === 'cash' ? 'Kontantmetoden' : 'Faktureringsmetoden'}</p>` +
                 companyFields(c) +
+                select(
+                  'stripe_vat',
+                  'Momsförslag för svenska Stripe-köp',
+                  [['', 'Välj vid granskning'], ...vatOptions.filter(([rate]) => rate > 0)],
+                  c.stripe_vat ?? '',
+                  '',
+                ) +
                 invoiceSeries(c) +
                 field('file', 'Logotyp', '', 'file', 'accept="image/png,image/jpeg"'),
               'Spara uppgifter',
