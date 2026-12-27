@@ -16,7 +16,7 @@ function invoiceLine(x = {}) {
       'data-change="product"',
     ),
     btn('remove', 'Ta bort', '', 'quiet', 'Trash2'),
-  )}${field('name', 'Beskrivning', x.name)}${grid(field('qty', 'Antal', x.qty ?? 1, 'number', 'required min=".001" step=".001"'), field('unit', 'Enhet', x.unit || 'st'), amount('price', 'À-pris', (x.price ?? 0) / 100), amount('discount', 'Rabatt %', x.discount || 0, 'min="0" max="100" required'), select('vat', 'Moms', vatOptions, x.vat))}</fieldset>`;
+  )}<label>Beskrivning<textarea name="name" rows="2" required maxlength="4000">${esc(x.name)}</textarea></label>${grid(field('qty', 'Antal', x.qty ?? 1, 'number', 'required min=".001" step=".001"'), field('unit', 'Enhet', x.unit || 'st'), amount('price', 'À-pris', (x.price ?? 0) / 100), amount('discount', 'Rabatt %', x.discount || 0, 'min="0" max="100" required'), select('vat', 'Moms', vatOptions, x.vat))}</fieldset>`;
 }
 function invoicePaper(i) {
   const s = i.seller,
@@ -102,7 +102,7 @@ views.editor = () => {
     (i.lines || [{}]).map(invoiceLine).join('') +
     '</div>' +
     btn('addLine', 'Lägg till rad', '', '', 'Plus') +
-    field('memo', 'Villkor och eventuell grund för momsfrihet', i.memo, 'text', '') +
+    '<label>Meddelande till kunden och villkor<textarea name="memo" rows="4" maxlength="4000" placeholder="Skriv en hälsning, betalningsvillkor eller grund för momsfrihet.">' + esc(i.memo) + '</textarea></label>' +
     row(
       submit('Spara utkast'),
       btn('previewInvoice', 'Förhandsgranska PDF', '', '', 'Eye'),
@@ -110,7 +110,7 @@ views.editor = () => {
     );
   return grid(
     panel(
-      'Uppgifter',
+      i.copiedFrom ? 'Nytt utkast från ' + i.copiedFrom : 'Uppgifter',
       formBox('editor', body, null, i.id).replace('<form ', '<form data-revision="' + esc(i.revision) + '" '),
     ),
     `<div id="preview">${invoicePaper({ seller: company(), kind: 'invoice', day: today(), due: plusDays(today(), 30), lines: [], total: 0, ...i })}</div>`,
@@ -119,7 +119,7 @@ views.editor = () => {
 function readInvoice(f) {
   const { kind, customer_id, day, due, memo, service_day } = Object.fromEntries(new FormData(f)),
     lines = $$('.line', f).map((el) => {
-      const x = Object.fromEntries($$('input,select', el).map((y) => [y.name, y.value]));
+      const x = Object.fromEntries($$('input,select,textarea', el).map((y) => [y.name, y.value]));
       return lineTotal({ ...x, price: ore(x.price || 0), vat: +x.vat });
     });
   const bases = new Map();

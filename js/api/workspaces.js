@@ -61,6 +61,7 @@ async function refresh(first = false) {
     'contacts',
     'products',
     'invoices',
+    'invoice_corrections',
     'settlements',
     'schedules',
     'documents',

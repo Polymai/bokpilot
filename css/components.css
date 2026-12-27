@@ -751,3 +751,16 @@ div.invoice-preview > p {
   .check-info {padding-left:0}
   .check-stats a {padding:12px}
 }
+.bill-sheet .bill-items td:first-child, .bill-sheet .bill-memo, .corrected-field p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.corrected-field { border-block: 1px solid var(--line); padding-block: 1rem; }
+.corrected-field h3 { margin-top: 0; }
+.corrected-field p { margin: .25rem 0 1rem; }
+.corrected-field small { color: #426076; }
+.correction-paper { overflow-wrap: anywhere; }
+@media print {
+  .invoice-actions + .grid .bill-sheet .bill-items td:first-child { white-space: pre-wrap; }
+  .corrected-field { break-inside: avoid; }
+}

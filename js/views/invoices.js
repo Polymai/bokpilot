@@ -7,13 +7,16 @@ async function archiveInvoice({ id }) {
   }
 }
 function invoiceDetail(x) {
-  const draft = x.status === 'draft',
+  const history = textHistory(x.id), draft = x.status === 'draft',
     schedule = data('schedules').find((s) => s.invoice_id === x.id);
   return (
     row(
       link('invoices', 'Till listan', 'ArrowLeft'),
       badge(statusText(x)),
       draft && write() ? link('editor/' + x.id, 'Redigera', 'Pencil', 'button') : '',
+      x.kind === 'invoice' && write() ? btn('duplicateInvoice','Duplicera',x.id) : '',
+      x.kind === 'invoice' && ['issued','paid','partial'].includes(x.status) && book()
+        ? btn('correctInvoice','Korrigera faktura',x.id,'','Pencil') : '',
       draft && book() ? btn('issue', 'Utfärda', x.id, 'primary') : '',
       draft && write() ? btn('previewInvoice', 'Förhandsgranska PDF', x.id, '', 'Eye') : '',
       x.kind === 'quote' && write() ? btn('convert', 'Skapa faktura', x.id) : '',
@@ -49,6 +52,7 @@ function invoiceDetail(x) {
             .filter((s) => s.invoice_id === x.id)
             .map((s) => `<p>${esc(s.recipient)} · ${esc(s.status)} · ${s.created_at.slice(0, 10)}</p>`)
             .join('') +
+          correctionHistory(x,history) +
           (schedule?.active ? '<p>Nästa utkast ' + schedule.next_day + '</p>' : ''),
       ),
     )
@@ -57,6 +61,8 @@ function invoiceDetail(x) {
 views.invoices = () => {
   let x = findRow('invoices', S.param);
   if (x) return invoiceDetail(x);
+  const correction = findRow('invoice_corrections',S.param);
+  if (correction) return correctionDetail(correction);
   const filter = S.param || 'all',
     rows = data('invoices')
       .filter((i) =>
@@ -85,7 +91,8 @@ views.invoices = () => {
             { quote: 'Offert', credit: 'Kredit', invoice: 'Faktura' }[i.kind] +
               ' ' +
               (i.number || '· utkast'),
-          ),
+          ) + (i.status==='draft' && write() ? ' ' + link('editor/' + i.id,'Redigera','Pencil','button quiet') : '') +
+            (textHistory(i.id).length ? ' ' + badge('Texträttelse') : ''),
           esc(i.customer.name),
           i.day,
           i.due,
