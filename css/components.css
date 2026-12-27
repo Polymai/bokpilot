@@ -805,3 +805,16 @@ form[data-form="sendInvoice"] textarea {line-height:1.45;resize:vertical;}
   dialog:has([data-form="sendInvoice"]){padding:16px;}
   form[data-form="sendInvoice"] .row.spread button {width:100%;}
 }
+
+.mail-entry,.mail-host:not([hidden]) {background:var(--soft,#f2f7f6);border-radius:12px;padding:14px 18px;}
+.mail-entry {margin-bottom:18px;gap:14px;}
+.mail-entry p {margin:3px 0 0;}
+.mail-host:not([hidden]) {display:grid;gap:4px;overflow-wrap:anywhere;}
+.mail-host span,[data-mail-result]:not(:empty) {font-weight:600;color:var(--accent,#006961);}
+[data-mail-result]:empty {display:none;}
+form[data-form="mailSettings"] {gap:14px;}
+form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
+@media(max-width:540px){
+ dialog:has([data-form="mailSettings"]){padding:16px;}
+ form[data-form="mailSettings"] button,.mail-entry button {width:100%;}
+}

@@ -86,6 +86,7 @@ const waiting = {
   portal: 'Öppnar abonnemang…',
   archive: 'Samlar dokument…',
   upload: 'Laddar upp…',
+  mailSettings: 'Kontrollerar e-postinställningar…',
   email: 'Öppnar mejl…',
   sendInvoice: 'Skickar mejlet…',
 };

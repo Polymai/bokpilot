@@ -79,7 +79,8 @@ views.settings = () => {
     account = data('entitlements')[0];
   return (
     (admin()
-      ? grid(
+      ? '<div class="row spread mail-entry"><div><strong>E-post för fakturor</strong><p>Välj avsändare för fakturor, offerter och påminnelser.</p></div>'+
+        btn('mailSettings','E-postinställningar','','','Mail')+'</div>'+grid(
           panel(
             c.name,
             formBox(
@@ -202,3 +203,67 @@ for (const a of ['member', 'invite'])
   forms[a] = (p, f) => commit(a, { ...p, id: f.dataset.id || null }, requestId(f));
 actions.checkout = (slug) => redirect('create-checkout-session', { plan_key: slug });
 actions.portal = () => redirect('create-billing-portal');
+
+actions.mailSettings = async () => {
+  const w=S.w;
+  if (!admin()) return;
+  const options=await edge('mail-settings');
+  if (S.w===w && admin() && S.page==='settings') showMailbox(options);
+};
+function showMailbox({providers,current}) {
+  const selected = providers.find(p=>p.id===current?.provider);
+  const title = current ? badge('Sparat konto') + ' ' + esc(current.address) : 'Välj den tjänst som hanterar företagets e-post.';
+  const body = '<div class="mail-from">'+title+'</div>' +
+    select('provider','E-posttjänst',[['','Välj tjänst'],...providers.map(p=>[p.id,p.label])],selected?.id||'')+
+    '<div class="mail-host" hidden><span></span><small></small></div>'+
+    field('name','Avsändarnamn',current?.name||company().name,'text','required maxlength="100"')+
+    field('address','E-postadress',current?.address||'','email','required maxlength="254" autocomplete="off"')+
+    '<label><span data-pass-label>Lösenord</span><input type="password" name="password" maxlength="1024" autocomplete="new-password"></label>'+
+    '<small data-mail-hint></small><div data-mail-result role="status"></div>'+
+    '<div class="row spread"><button type="submit" value="test">Testa anslutning</button>'+
+    '<button type="submit" class="primary" value="save">Testa och spara</button></div>'+
+    (current ? btn('removeMailbox','Koppla från kontot',S.w,'quiet') : '');
+  dialog('E-post för fakturor',formBox('mailSettings',body,null,S.w));
+  const f=$('#modal form'), el=f.elements;
+  function update(event) {
+    const provider=providers.find(p=>p.id===el.provider.value);
+    const same=current && current.provider===provider?.id && current.address===el.address.value.trim();
+    const google=provider?.id==='gmail', host=$('.mail-host',f);
+    if(event?.target===el.provider) el.password.value='';
+    host.hidden=!provider;
+    $('span',host).textContent=provider ? provider.host+' · Port '+provider.port+' · TLS' : '';
+    $('small',host).textContent=google ? 'Använd ett applösenord från Google. Det kräver tvåstegsverifiering och stöd i kontot.' :
+      'Server och kryptering fylls i automatiskt.';
+    $('[data-pass-label]',f).textContent=(google?'Applösenord':'Lösenord')+(same?' (valfritt)':'');
+    el.password.required=!same;
+    el.password.placeholder=same?'Behåll sparat lösenord':'';
+    $('[data-mail-hint]',f).textContent=same ? 'Lämna tomt för att fortsätta använda det sparade lösenordet.' :
+      'Kontot testas innan det sparas. Inget mejl skickas.';
+    $('[data-mail-result]',f).textContent='';
+    $('#modal .problem').textContent='';
+  }
+  f.addEventListener('input',update);
+  $('#modal').addEventListener('close',()=>{el.password.value='';},{once:true});
+  update();
+}
+forms.mailSettings=async (p,f,button)=>{
+  if (!admin() || S.w!==f.dataset.id) throw Error('Öppna inställningarna igen.');
+  const save=button?.value==='save';
+  $('[data-mail-result]',f).textContent='';
+  const result=await edge(save?'mail-save':'mail-test',p);
+  if (!f.isConnected || S.w!==f.dataset.id || !$('#modal').open) return;
+  if (save) {
+    f.elements.password.value='';
+    showMailbox(result);
+  }
+  $('#modal [data-mail-result]').textContent=save?'Anslutningen fungerar. Kontot är sparat.':'Anslutningen fungerar. Inga ändringar har sparats.';
+};
+actions.removeMailbox=w=>{
+  if (!admin() || S.w!==w) return;
+  $('#modal form').elements.password.value='';
+  confirmAction('Koppla från e-postkontot','Företaget kan inte skicka fakturor eller påminnelser via mejl förrän ett konto ansluts igen.',async()=>{
+    if (!admin() || S.w!==w) return;
+    const result=await edge('mail-disconnect');
+    if (S.w===w) showMailbox(result);
+  });
+};
