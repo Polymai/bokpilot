@@ -3,7 +3,7 @@ async function archiveInvoice({ id }) {
     await edge('invoice-pdf', { id });
     await refresh();
   } catch {
-    notify('Dokumentet är utfärdat. Välj PDF för att försöka arkivera på nytt.', true);
+    notify('Dokumentet är utfärdat. Välj Ladda ner PDF för att försöka arkivera på nytt.', true);
   }
 }
 function invoiceDetail(x) {
@@ -15,8 +15,7 @@ function invoiceDetail(x) {
       badge(statusText(x)),
       draft && write() ? link('editor/' + x.id, 'Redigera', 'Pencil', 'button') : '',
       draft && book() ? btn('issue', 'Utfärda', x.id, 'primary') : '',
-      !draft ? btn('pdf', 'PDF', x.id, '', 'Download') : '',
-      !draft && write() ? btn('email', 'Skicka e-post', x.id) : '',
+      draft && write() ? btn('previewInvoice', 'Förhandsgranska PDF', x.id, '', 'Eye') : '',
       x.kind === 'quote' && write() ? btn('convert', 'Skapa faktura', x.id) : '',
       x.kind === 'invoice' && ['issued', 'partial'].includes(x.status) && book()
         ? row(
@@ -32,6 +31,11 @@ function invoiceDetail(x) {
         ? btn('repeat', 'Skapa nästa utkast', x.id)
         : '',
     ) +
+    (draft ? '' : `<div class="row invoice-actions" role="group" aria-label="Dokumentåtgärder">
+      ${btn('print', 'Skriv ut', '', '', 'Printer')}
+      ${btn('pdf', 'Ladda ner PDF', x.id, 'primary', 'Download')}
+      ${write() ? btn('email', 'Skicka via e-post', x.id, '', 'Mail') : ''}
+    </div>`) +
     grid(
       invoicePaper(x),
       panel(
@@ -91,7 +95,7 @@ views.invoices = () => {
         ]),
         'Inga dokument i urvalet.',
       ),
-      write() ? link('editor', 'Nytt dokument', 'Plus', 'button primary') : '',
+      write() ? link('editor', 'Ny faktura eller offert', 'Plus', 'button primary') : '',
     )
   );
 };
@@ -105,7 +109,7 @@ actions.issue = (id) => {
     );
   if (i.lines.some((l) => l.vat === 0) && !i.memo?.trim())
     throw Error('Ange grund för momsfrihet i villkoren.');
-  confirmAction('Utfärda dokument', i.customer.name + ' · ' + money(i.total) + ' · Uppgifterna låses.', () =>
+  confirmAction('Utfärda dokument', i.customer.name + ' · ' + money(i.total) + ' · Uppgifterna låses. Inget skickas automatiskt. Du kan sedan ladda ner PDF-filen eller skicka den via e-post.', () =>
     commit('issue', { id, total: i.total, revision: i.revision }, 'issue:' + id, archiveInvoice),
   );
 };
@@ -146,12 +150,52 @@ forms.pay = (p, f) => {
   let [type, id] = f.dataset.id.split('/');
   return commit('pay', { ...p, id, type, amount: ore(p.amount) }, requestId(f));
 };
-actions.pdf = async (id) => {
-  let r = await edge('invoice-pdf', { id });
+const documentName = (x) => ({ invoice: 'Faktura', quote: 'Offert', credit: 'Kreditfaktura' })[x.kind];
+actions.previewInvoice = async (id, el) => {
+  if (el.form && !el.form.reportValidity()) return;
+  const source = el.form ? readInvoice(el.form) : findRow('invoices', id);
+  if (!source || (source.status && source.status !== 'draft')) throw Error('Välj ett utkast.');
+  const { kind, day, due, service_day, memo, customer_id, lines, total } = source;
+  const result = await edge('invoice-preview', {
+    draft: { kind, day, due, service_day, memo, customer_id, lines, total },
+  });
+  const bytes = Uint8Array.from(atob(result.pdf), c => c.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+  const name = documentName(source) + '-UTKAST.pdf';
+  const preview = navigator.pdfViewerEnabled
+    ? `<iframe class="invoice-preview" title="Utkast som PDF" src="${url}"></iframe>`
+    : `<div class="invoice-preview"><p>Webbläsaren kan inte visa PDF direkt. Ladda ner utkastet för att se sidindelningen.</p>
+        ${invoicePaper({ ...source, seller: company(), customer: findRow('contacts', customer_id), number: null })}</div>`;
   dialog(
-    'Dokument',
-    `<a class="button primary" href="${esc(r.url)}" target="_blank" rel="noopener">Öppna PDF</a>`,
+    'Förhandsgranska PDF',
+    `<div class="row spread"><strong>UTKAST · Ej utfärdat</strong>
+      <a class="button" href="${url}" download="${esc(name)}">${icon('Download')}Ladda ner utkast</a></div>
+      ${preview}`,
   );
+  const modal = $('#modal');
+  modal.addEventListener('close', () => {
+    modal.querySelector('.invoice-preview')?.remove();
+    URL.revokeObjectURL(url);
+  }, { once: true });
+};
+actions.pdf = async (id) => {
+  const x = findRow('invoices', id);
+  if (!x || x.status === 'draft') throw Error('Välj ett utfärdat dokument.');
+  const { url } = await edge('invoice-pdf', { id });
+  const response = await fetch(url, {
+    signal: AbortSignal.any([S.controller.signal, S.busy.signal]),
+    cache: 'no-store',
+  });
+  if (!response.ok) throw Error('Kunde inte hämta PDF-filen. Försök igen.');
+  const blob = await response.blob();
+  if (await blob.slice(0, 5).text() !== '%PDF-') throw Error('Dokumentet är inte en giltig PDF.');
+  const link = document.createElement('a');
+  link.download = documentName(x) + '-' + String(x.number).replace(/[^\w.-]/g, '_') + '.pdf';
+  link.href = URL.createObjectURL(blob);
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 };
 for (let a of ['email', 'remind'])
   actions[a] = (id) => {

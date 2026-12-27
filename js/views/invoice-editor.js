@@ -47,7 +47,7 @@ function invoicePaper(i) {
        )}</p>`,
    )
    .join('')}
- <h3>Totalt ${money(sign * i.total)}</h3><p>${esc(i.memo)}</p><p>Betalning till ${esc(s.pay_to)}</p></article>`;
+  <h3>Totalt ${money(sign * i.total)}</h3><p>${esc(i.memo)}</p><p>Betalning till ${esc(s.pay_to)}${i.number ? '<br>Ange referens ' + esc(i.number) : ''}</p></article>`;
 }
 views.editor = () => {
   const i = S.form || findRow('invoices', S.param) || {};
@@ -87,6 +87,7 @@ views.editor = () => {
     field('memo', 'Villkor och eventuell grund för momsfrihet', i.memo, 'text', '') +
     row(
       submit('Spara utkast'),
+      btn('previewInvoice', 'Förhandsgranska PDF', '', '', 'Eye'),
       book() ? '<button type="submit" value="issue">Granska och utfärda</button>' : '',
     );
   return grid(
