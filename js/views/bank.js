@@ -1,3 +1,54 @@
+// Evidence is advisory. Neither bank allocation nor the posting engine reads this list.
+function savedBankHint(bank) {
+  if (!book() || bank.dismissed || bank.allocated || bank.currency !== 'SEK') return null;
+  const h = data('bank_suggestions').find(x => x.workspace_id === S.w && x.bank_id === bank.id && x.amount === bank.amount);
+  if (!h) return null;
+  const prior = h.source_period && h.source_period.slice(0,4) < bank.day.slice(0,4);
+  const p = h.payout_id && findRow('stripe_rows',h.payout_id);
+  if (h.payout_id && (!p || p.kind !== 'payout' || p.bank_id || p.currency !== 'sek' || -p.net !== bank.amount)) return null;
+  const g = p && stripeSettlement(p);
+  const warning = p ? !!(g.difference || !g.members.length || g.members.some(t=>t.kind==='payout'||t.currency!==p.currency) ||
+    (p.payout_id && p.payout_id !== p.source_id)) : h.warning;
+  return {h,p,g,prior,warning};
+}
+function bankHintContent(b, item) {
+  const {h,p,g,prior,warning}=item;
+  const doc = h.document_id && findRow('documents',h.document_id);
+  const title = h.provider + (h.source_period ? ' · ' + h.source_period : '');
+  const description = p
+    ? 'Utbetalning ' + p.day + '. ' + (warning ? 'Kontrollera fördelningen hos Stripe. ' : 'Beloppet stämmer med bankraden. ') +
+       (g.members.length ? 'Kopplade delposter ger ' + money(total(g.members.filter(t=>t.kind!=='payout'),t=>t.net)) + '. ' : '') +
+       (g.reason ? g.reason + '.' : 'Delposterna är bokförda.')
+    : h.explanation;
+  return '<div class="bank-evidence"><b>' + esc(title) + '</b>' +
+    '<p>' + esc(description) + '</p>' +
+    (prior ? '<p class="prior-year">Jämför med föregående års bokslut innan du registrerar försäljningen.</p>' : '') +
+    row(doc ? btn('original','Visa sammanställning',doc.id,'quiet') : '',
+        p ? btn('stripeGroup','Visa avräkning',p.id,'quiet') : '',
+        btn('dismiss','Avvisa förslag',b.id,'quiet')) + '</div>';
+}
+function bankHintPanel(rows) {
+  if (!book()) return '';
+  const groups = [
+    ['Årsskifte','prior',[]], ['Avvikelser','warning',[]], ['Övriga matchningsförslag','suggestions',[]],
+  ];
+  for (const b of rows) {
+    const item = savedBankHint(b);
+    if (item) groups[item.warning?1:item.prior?0:2][2].push([b,item]);
+  }
+  const count = total(groups, x=>x[2].length);
+  if (!count) return '';
+  const list = groups.map(([title,key,items]) => items.length ?
+    '<details class="bank-hints" ' + (key==='prior' || items.some(([b])=>b.id===S.param) ? 'open' : '') +
+    '><summary>' + title + ' · ' + items.length + '</summary>' +
+    items.map(([b,item])=>'<details class="bank-hint" ' + (S.param===b.id?'open':'') + '><summary><span>' +
+      esc(b.day) + ' · ' + esc(item.h.provider) + (item.h.source_period?' · '+esc(item.h.source_period):'') +
+      '</span><b>' + money(b.amount) + '</b></summary>' + bankHintContent(b,item) + '</details>').join('') +
+    '</details>' : '').join('');
+  return panel('Sparade matchningsförslag',
+    '<p>Öppna en rad för att se vad beloppet har jämförts med. Ett förslag påverkar varken bokföringen eller banksaldot.</p>' + list,
+    badge((count-groups[1][2].length) + ' förslag · ' + groups[1][2].length + ' avvikelser'));
+}
 views.bank = () => {
   let rows = data('bank_rows')
       .filter(within)
@@ -16,7 +67,7 @@ views.bank = () => {
           ),
         )
       : '') +
-    (S.bank ? bankPreview() : '') +
+    (S.bank ? bankPreview() : bankHintPanel(rows)) +
     panel(
       'Avstämning',
       row(
@@ -29,7 +80,7 @@ views.bank = () => {
           rows.map((b) => [
             b.day,
             esc(b.reference) +
-              (stripeHits.has(b.id)
+              (savedBankHint(b) ? '<br>' + link('bank/' + b.id,'Visa underlag för förslaget') : stripeHits.has(b.id)
                 ? '<br>' + link('stripe/payouts', 'Möjlig Stripe-utbetalning · ' + stripeHits.get(b.id).day)
                 : ''),
             numberCell(b.amount),
@@ -205,7 +256,7 @@ actions.match = (id) => {
       ]);
   dialog(
     'Matcha eller delmatcha',
-    opts.length
+    (savedBankHint(b) ? bankHintContent(b,savedBankHint(b)) : '') + (opts.length
       ? formBox(
           'match',
           select('target', 'Underlag eller verifikation', [['', 'Välj underlag'], ...opts], '') +
@@ -213,7 +264,7 @@ actions.match = (id) => {
           'Godkänn',
           id,
         )
-      : empty('Registrera underlag eller verifikation först.'),
+      : empty('Registrera underlag eller verifikation först.')),
   );
 };
 forms.match = (p, f) => {

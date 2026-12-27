@@ -764,3 +764,13 @@ div.invoice-preview > p {
   .invoice-actions + .grid .bill-sheet .bill-items td:first-child { white-space: pre-wrap; }
   .corrected-field { break-inside: avoid; }
 }
+.bank-hints { border-top: 1px solid #d5e4e3; padding-block: .8rem; }
+.bank-hints > summary { font-weight: 750; cursor:pointer; }
+.bank-hint { margin-top:.5rem; border-radius:10px; background:#f3f8f6; }
+.bank-hint > summary { cursor:pointer; display:flex; gap:.6rem; padding:.7rem 1rem; align-items:baseline; flex-wrap:wrap; }
+.bank-hint > summary::before { content:'+'; color:#006d65; }
+.bank-hint[open] > summary::before { content:'−'; }
+.bank-hint > summary b { margin-left:auto; }
+.bank-evidence { padding:.5rem 1rem 1rem; overflow-wrap:anywhere; }
+.bank-evidence p { margin:.4rem 0 .75rem; }
+.bank-evidence .prior-year { color:#785019; font-weight:650; }

@@ -40,9 +40,10 @@ function checkLine(item, index) {
     action = link('review/' + id, state === 'ok' ? 'Visa' : 'Öppna');
     if (bill && state === 'reimburse') action += link('out','Till ersättningar');
   } else if (kind === 'bank') {
-    label = r.reference;
+    const suggestion = savedBankHint(r);
+    label = r.reference + (suggestion ? ' · ' + suggestion.h.provider + (suggestion.h.source_period ? ' · ' + suggestion.h.source_period : '') : '');
     amount = money(Math.sign(r.amount) * (Math.abs(r.amount) - r.allocated || Math.abs(r.amount)));
-    action = state === 'ok' ? link('bank','Visa bank') : btn('match','Matcha',id,'quiet');
+    action = state === 'ok' ? link('bank','Visa bank') : suggestion ? link('bank/' + id, suggestion.warning ? 'Utred avvikelse' : 'Visa förslag') : btn('match','Matcha',id,'quiet');
   } else if (kind === 'stripeInvoice') {
     label = r.number || r.external_id;
     amount = money(r.paid,r.currency);
