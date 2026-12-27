@@ -88,7 +88,9 @@ const waiting = {
   email: 'Skickar faktura…',
 };
 function dispatch(fn, args, name) {
-  if (fn) run(() => fn(...args), waiting[name] || 'Arbetar…');
+  if (!fn) return;
+  const count = name === 'upload' ? args[1].elements.files.files.length + args[1].elements.camera.files.length : 0;
+  run(() => fn(...args), waiting[name] || 'Arbetar…', count ? 90000 * (1 + count) : undefined);
 }
 document.addEventListener('submit', (e) => {
   e.preventDefault();

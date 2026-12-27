@@ -6,7 +6,28 @@ const categories = {
   receipts: 'Privat utlägg',
   invoice: 'Utfärdad PDF',
 };
+const proposalTypes = {
+  incoming: 'Kundfaktura',
+  sale: 'Försäljning',
+  supplier: 'Leverantörsfaktura',
+  receipt: 'Företagsbetalt kvitto',
+  private: 'Privat utlägg',
+  settlement: 'Avräkning',
+  unknown: 'Okänd typ',
+};
+const suggestion = (id) => data('analyses').find((a) => a.document_id === id)?.result;
+const expenseKinds = [
+  ['out', 'Kvitto · företaget betalade'],
+  ['receipts', 'Privat utlägg · jag betalade själv'],
+  ['supplier', 'Leverantörsfaktura'],
+];
+const archiveCategory = (doc, bill) =>
+  ({ private: 'receipts', supplier: 'supplier', receipt: 'out', incoming: 'in', sale: 'sales' })[
+    bill?.kind
+  ] || doc.category;
 function documentsView() {
+  const byDocument = new Map(data('bills').map((b) => [b.document_id, b]));
+  const archiveType = (doc) => archiveCategory(doc, byDocument.get(doc.id));
   const group =
       S.page === 'in'
         ? ['in', 'sales']
@@ -26,30 +47,45 @@ function documentsView() {
   return (
     (write()
       ? panel(
-          'Nytt underlag',
-          formBox(
-            'upload',
-            grid(
-              select(
-                'category',
-                'Typ',
-                group.filter((k) => k !== 'invoice').map((k) => [k, categories[k]]),
-              ),
-              field(
-                'files',
-                'Välj filer',
-                '',
-                'file',
-                'accept="image/jpeg,image/png,application/pdf" multiple',
-              ),
-              field('camera', 'Fotografera kvitto', '', 'file', 'accept="image/*" capture="environment"'),
-              select('analysis', 'Tolkning', [
-                ['yes', 'Tolka med AI'],
-                ['no', 'Granska manuellt'],
-              ]),
+          S.page === 'in'
+            ? 'Registrera försäljning'
+            : S.page === 'out'
+              ? 'Kvitton och privata utlägg'
+              : 'Ladda upp underlag',
+          (S.page === 'in'
+            ? '<p>Har du redan sålt något? Ladda upp en kundfaktura eller en avräkning från Stripe, Benifex eller Epassi.</p>'
+            : S.page === 'out'
+              ? '<p>Fotografera eller ladda upp ett kvitto per fil. Välj vem som betalade. Privata utlägg sparas separat så att du kan följa vad som återstår att ersätta.</p>'
+              : '') +
+            formBox(
+              'upload',
+              (S.page === 'in'
+                ? '<input type="hidden" name="category" value="sales">'
+                : select('category', 'Vad gäller underlagen?', [
+                    ['', 'Välj för alla filer i uppladdningen'],
+                    ...(S.page === 'documents' ? [['sales', 'Pengar in · försäljning eller avräkning']] : []),
+                    ...expenseKinds,
+                  ])) +
+                grid(
+                  field(
+                    'files',
+                    'Välj filer',
+                    '',
+                    'file',
+                    'accept="image/jpeg,image/png,application/pdf" multiple',
+                  ),
+                  field(
+                    'camera',
+                    'Fotografera underlag',
+                    '',
+                    'file',
+                    'accept="image/jpeg,image/png" capture="environment"',
+                  ),
+                ) +
+                '<p>Varje ny PDF, JPG eller PNG skickas till OpenAI för analys. Du granskar förslaget innan något bokförs. Max 15 MB per fil.</p>',
+              'Ladda upp och analysera',
             ),
-            'Ladda upp',
-          ),
+          S.page === 'in' ? link('editor', 'Skapa kundfaktura', 'Plus', 'button') : '',
         )
       : '') +
     panel(
@@ -88,19 +124,31 @@ function documentsView() {
               let f = S.filter;
               return (
                 !f ||
-                ((!f.kind || x.category === f.kind) &&
+                ((!f.kind || archiveType(x) === f.kind) &&
                   (!f.from || x.day >= f.from) &&
                   (!f.to || x.day <= f.to) &&
                   (!f.status || x.status === f.status) &&
-                  (x.name + ' ' + (x.party || '')).toLowerCase().includes(f.party.toLowerCase()))
+                  (x.name + ' ' + (x.party || suggestion(x.id)?.party || ''))
+                    .toLowerCase()
+                    .includes(f.party.toLowerCase()))
               );
             })
             .map((x) => [
               link(x.invoice_id ? 'invoices/' + x.invoice_id : 'review/' + x.id, x.name),
               x.day,
-              esc(categories[x.category]),
-              esc(x.party),
-              badge(x.status === 'pending' ? 'Att granska' : 'Klar'),
+              esc(
+                archiveType(x) === 'sales' && x.status === 'pending'
+                  ? proposalTypes[suggestion(x.id)?.kind] || categories.sales
+                  : categories[archiveType(x)],
+              ),
+              esc(x.party || suggestion(x.id)?.party),
+              badge(
+                x.status === 'pending'
+                  ? suggestion(x.id)
+                    ? 'Granska AI-förslag'
+                    : 'Tolkning saknas'
+                  : 'Klar',
+              ),
               row(
                 btn('original', 'Original', x.id),
                 x.voucher_id ? link('accounting/' + x.voucher_id, 'Verifikation') : '',
@@ -113,14 +161,18 @@ function documentsView() {
       ? panel(
           'Reskontra och utlägg',
           table(
-            ['Motpart', 'Förfallodag', 'Totalt', 'Kvar', ''],
+            ['Typ', 'Motpart', 'Förfallodag', 'Totalt', 'Kvar', ''],
             bills.map((x) => [
-              link('review/' + x.document_id, x.party),
+              esc(proposalTypes[x.kind]),
+              link(
+                'review/' + x.document_id,
+                x.party + (x.kind === 'private' && x.fx?.original?.payer ? ' · ' + x.fx.original.payer : ''),
+              ),
               x.due,
               numberCell(x.total),
               numberCell(x.total - x.paid),
               book() && x.paid < x.total
-                ? btn('pay', 'Betala', 'bill/' + x.id)
+                ? btn('pay', x.kind === 'private' ? 'Registrera ersättning' : 'Betala', 'bill/' + x.id)
                 : badge(x.paid === x.total ? 'Betald' : 'Öppen'),
             ]),
           ),
@@ -140,22 +192,56 @@ views.documents = views.in = views.out = documentsView;
 forms.upload = async (p, f) => {
   const files = [...f.elements.files.files, ...f.elements.camera.files];
   if (!files.length) throw Error('Välj en fil först.');
+  const w = S.w,
+    signal = S.busy.signal,
+    seen = new Set(),
+    skipped = [];
   let last,
     failed = 0;
-  for (let file of files) {
-    last = await upload(file, p.category);
-    if (last.status === 'approved') continue;
-    if (p.analysis === 'yes')
-      try {
-        await edge('analyse', { id: last.id }, 'doc:' + last.id);
-      } catch {
-        failed++;
-      }
+  for (const [index, file] of files.entries()) {
+    signal.throwIfAborted();
+    if (S.w !== w) return;
+    const progress = index + 1 + ' av ' + files.length;
+    $('#busy strong').textContent = 'Laddar upp underlag ' + progress + '…';
+    try {
+      last = await upload(file, p.category);
+    } catch (e) {
+      if (files.length === 1) throw e;
+      skipped.push(file.name);
+      continue;
+    }
+    signal.throwIfAborted();
+    if (S.w !== w) return;
+    if (last.category && last.category !== p.category && files.length === 1)
+      notify(
+        'Filen finns redan som ' + categories[last.category] + '. Kontrollera det befintliga underlaget.',
+        true,
+      );
+    if (last.status === 'approved' || seen.has(last.id) || suggestion(last.id)) continue;
+    seen.add(last.id);
+    $('#busy strong').textContent = 'Analyserar underlag ' + progress + '…';
+    try {
+      await edge('analyse', { id: last.id }, 'doc:' + last.id);
+    } catch {
+      signal.throwIfAborted();
+      failed++;
+    }
   }
+  if (S.w !== w) return;
   await refresh();
+  if (S.w !== w || signal.aborted) return;
+  S.filter = null;
   render();
   if (files.length === 1) go('review/' + last.id);
-  if (failed) notify('Tolkning saknas för ' + failed + ' filer. Granska manuellt eller försök igen.', true);
+  if (failed || skipped.length || files.length > 1)
+    notify(
+      [
+        seen.size - failed + ' nya AI-förslag.',
+        failed ? failed + ' saknar tolkning. Öppna underlaget för att försöka igen.' : '',
+        skipped.length ? 'Uppladdningen misslyckades för ' + skipped.join(', ') : '',
+      ].join(' '),
+      !!failed || !!skipped.length,
+    );
 };
 actions.original = async (id) => {
   let doc = findRow('documents', id),

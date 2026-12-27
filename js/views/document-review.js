@@ -1,7 +1,91 @@
-views.review = () => {
+function settlementProposal(x, r) {
+  const validCurrency = /^[A-Z]{3}$/.test(r.currency);
+  const display = (n) =>
+    !Number.isFinite(n)
+      ? 'Saknas'
+      : validCurrency
+        ? money(Math.round(n * 100), r.currency)
+        : n + ' (valuta saknas)';
+  const bank =
+    r.currency === 'SEK' && r.netPayout > 0
+      ? data('bank_rows').filter(
+          (b) =>
+            !b.dismissed &&
+            b.allocated === 0 &&
+            b.currency === 'SEK' &&
+            b.amount === Math.round(r.netPayout * 100) &&
+            Math.abs(Date.parse(b.day) - Date.parse(r.day)) <= 14 * 86400000,
+        )
+      : [];
+  return panel(
+    'AI-förslag · Avräkning',
+    '<div class="bill-pairs">' +
+      [
+        ['Plattform', r.party],
+        ['Period', r.period],
+        ['Datum', r.day],
+        ['Referens', r.reference],
+        ['Försäljning inkl. moms', display(r.total)],
+        ['Varav moms', display(r.tax)],
+        ['Avgifter', display(r.fee)],
+        ['Nettoutbetalning', display(r.netPayout)],
+      ]
+        .map(
+          ([k, v], j) =>
+            '<div' +
+            (j === 7 ? ' class="bill-total"' : '') +
+            '><span>' +
+            k +
+            '</span><b>' +
+            esc(v || 'Saknas') +
+            '</b></div>',
+        )
+        .join('') +
+      '</div>' +
+      [r.reason, r.evidence, r.warning]
+        .filter(Boolean)
+        .map((t) => '<p>' + esc(t) + '</p>')
+        .join('') +
+      '<p>Jämför nettot med banken. Kontrollera om försäljningen redan har registrerats, exempelvis via Stripe. Bokför bara de delar som saknas.</p>' +
+      (bank.length
+        ? '<p>Bankrader med samma belopp inom 14 dagar · ingen automatisk matchning</p>' +
+          bank
+            .slice(0, 3)
+            .map((b) => row(esc(b.day), esc(b.reference), money(b.amount)))
+            .join('')
+        : '') +
+      row(
+        link('bank', 'Öppna bank'),
+        book() ? btn('documentJournal', 'Granska i ny verifikation', x.id, 'primary') : '',
+      ) +
+      (book() ? btn('ordinaryDocument', 'Fel typ? Granska som vanligt underlag', x.id, 'quiet') : ''),
+  );
+}
+actions.documentJournal = (id) => {
+  const x = findRow('documents', id),
+    r = suggestion(id) || {};
+  if (!book() || x?.status !== 'pending') return;
+  actions.journal('manual');
+  const f = $('#modal [data-form=journal]');
+  f.elements.document_id.value = id;
+  f.elements.title.value = [r.kind === 'settlement' ? 'Avräkning' : 'Underlag', r.party, r.reference]
+    .filter(Boolean)
+    .join(' ');
+  f.elements.day.value = r.day || x.day;
+  if (r.kind === 'settlement') {
+    const details = $('.bill-pairs', $('main'))?.cloneNode(true);
+    if (details) f.prepend(details);
+  }
+};
+actions.ordinaryDocument = (id) => {
+  if (S.param === id) $('#app main .review-body').innerHTML = reviewBody(true);
+};
+views.review = () => '<div class="review-body">' + reviewBody(false) + '</div>';
+function reviewBody(ordinary) {
   const x = findRow('documents', S.param);
   if (!x) return empty('Underlaget saknas.');
-  const result = data('analyses').find((z) => z.document_id === x.id)?.result || {},
+  const ai = suggestion(x.id),
+    result = ordinary ? {} : ai || {},
     b = data('bills').find((z) => z.document_id === x.id),
     inflow = ['sales', 'in'].includes(x.category);
   if (x.status === 'approved' && !b)
@@ -13,79 +97,147 @@ views.review = () => {
         link('documents', 'Till arkivet'),
       ),
     );
+  const kinds = inflow
+    ? [
+        ['incoming', 'Kundfordran'],
+        ['sale', 'Betalt till bank'],
+      ]
+    : [
+        ['receipt', 'Företagskonto'],
+        ['supplier', 'Leverantörsskuld'],
+        ['private', 'Privat utlägg'],
+      ];
+  const mismatch =
+    result.kind &&
+    !['settlement', 'unknown'].includes(result.kind) &&
+    !kinds.some(([k]) => k === result.kind);
+  const expected = { supplier: 'supplier', receipts: 'private', out: 'receipt' }[x.category];
+  const conflict = expected && result.kind && !['unknown', expected].includes(result.kind);
+  const selected = inflow ? result.kind : expected;
+  const duplicate =
+    result.party &&
+    result.currency === 'SEK' &&
+    data('bills').find(
+      (b) =>
+        b.day === result.day &&
+        b.total === Math.round(result.total * 100) &&
+        b.party.trim().toLowerCase() === result.party.trim().toLowerCase() &&
+        b.document_id !== x.id,
+    );
+  const accounts = accountOptions().filter(([code]) => (inflow ? /^3/ : /^[14567]/).test(code));
   return (
-    row(link('documents', 'Till arkivet', 'ArrowLeft'), badge(categories[x.category])) +
+    row(link('documents', 'Till arkivet', 'ArrowLeft'), badge(categories[archiveCategory(x, b)])) +
     grid(
       panel(x.name, S.links[x.id] ? media(x, S.links[x.id]) : btn('showFile', 'Visa original', x.id)),
       b
         ? panel(
             b.party,
-            `<p>${b.day} · ${money(b.total)} varav moms ${money(b.tax)}</p>` +
+            (b.kind === 'private'
+              ? '<p>Privat utlägg · ' +
+                esc(b.fx?.original?.payer) +
+                ' · Kvar att ersätta ' +
+                money(b.total - b.paid) +
+                '</p>'
+              : '') +
+              `<p>${b.day} · ${money(b.total)} varav moms ${money(b.tax)}</p>` +
               (b.voucher_id ? link('accounting/' + b.voucher_id, 'Öppna verifikation') : '') +
               data('settlements')
                 .filter((z) => z.bill_id === b.id)
                 .map((z) => row(link('accounting/' + z.voucher_id, z.day), money(z.amount)))
                 .join(''),
           )
-        : panel(
-            'Kontrollera uppgifterna',
-            `${result.evidence ? '<p>' + esc(result.evidence) + '</p>' : ''}<p>${esc(result.warning || 'Jämför samtliga fält med originalet före godkännande.')}</p>` +
-              (book()
-                ? formBox(
-                    'review',
-                    select(
-                      'kind',
-                      'Betalning',
-                      inflow
-                        ? [
-                            ['incoming', 'Kundfordran'],
-                            ['sale', 'Betalt till bank'],
-                          ]
-                        : [
-                            ['receipt', 'Företagskonto'],
-                            ['supplier', 'Leverantörsskuld'],
-                            ['private', 'Privat utlägg'],
-                          ],
-                      {
-                        in: 'incoming',
-                        sales: 'sale',
-                        out: 'receipt',
-                        supplier: 'supplier',
-                        receipts: 'private',
-                      }[x.category],
-                    ) +
-                      field('party', 'Motpart', result.party) +
-                      field('reference', 'Referens', result.reference, 'text', '') +
-                      grid(
-                        field('day', 'Datum', result.day || x.day, 'date'),
-                        field('due', 'Förfallodag', result.due || result.day || x.day, 'date'),
-                        amount('total', 'Totalt', result.total ?? ''),
-                        amount('tax', 'Varav moms', result.tax ?? ''),
-                        select('vat', 'Momssats', vatOptions, result.vat),
-                        field(
-                          'currency',
-                          'Valuta',
-                          result.currency || 'SEK',
-                          'text',
-                          'required pattern="[A-Z]{3}"',
-                        ),
-                      ) +
+        : result.kind === 'settlement'
+          ? settlementProposal(x, result)
+          : panel(
+              ai && !ordinary
+                ? 'AI-förslag · ' + (proposalTypes[result.kind] || categories[x.category])
+                : 'Kontrollera uppgifterna',
+              (!ai
+                ? '<p>Du har inget sparat AI-förslag. Analysera underlaget med OpenAI eller granska manuellt.</p>'
+                : '') +
+                [result.reason, result.evidence, result.warning]
+                  .filter(Boolean)
+                  .map((t) => '<p>' + esc(t) + '</p>')
+                  .join('') +
+                (duplicate
+                  ? row(
+                      badge('Möjlig dubblett'),
+                      link('review/' + duplicate.document_id, 'Jämför tidigare underlag'),
+                    )
+                  : '') +
+                (conflict
+                  ? '<p class="problem">Du valde ' +
+                    esc(categories[x.category]) +
+                    '. AI föreslår ' +
+                    esc(proposalTypes[result.kind]) +
+                    '. Kontrollera vem som betalade och bekräfta ditt val.</p>'
+                  : '') +
+                (mismatch
+                  ? '<p>Förslaget stämmer inte med valt flöde för pengar in eller ut. Kontrollera originalet och välj rätt kontering i en ny verifikation.</p>'
+                  : '') +
+                (book() && (mismatch || inflow)
+                  ? btn('documentJournal', 'Granska avräkning eller annan kontering', x.id)
+                  : '') +
+                (book() && !mismatch
+                  ? formBox(
+                      'review',
                       select(
-                        'account',
-                        'Konto',
-                        accountOptions(),
-                        result.account || (inflow ? '3001' : '5410'),
+                        'kind',
+                        inflow ? 'Betalning' : 'Hur betalades inköpet?',
+                        [['', 'Välj betalning'], ...kinds],
+                        selected,
+                        'required data-change="paymentKind"',
                       ) +
-                      '<label><input type="checkbox" required> Jag har granskat belopp och kontering</label>',
-                    'Godkänn och registrera',
-                    x.id,
-                  )
-                : empty('En bokföringsbehörig behöver godkänna.')),
-            write() ? btn('analyse', 'Tolka med AI', x.id, '', 'Sparkles') : '',
-          ),
+                        '<div class="payer"' +
+                        (selected === 'private' ? '' : ' hidden') +
+                        '>' +
+                        field(
+                          'payer',
+                          'Vem gjorde utlägget?',
+                          '',
+                          'text',
+                          selected === 'private' ? 'required maxlength="100"' : 'disabled maxlength="100"',
+                        ) +
+                        '<p>Beloppet sparas som ett privat utlägg tills företaget har ersatt det.</p></div>' +
+                        field('party', 'Motpart', result.party) +
+                        field('reference', 'Referens', result.reference, 'text', '') +
+                        grid(
+                          field('day', 'Datum', result.day || (ai ? '' : x.day), 'date'),
+                          field('due', 'Förfallodag', result.due || result.day || (ai ? '' : x.day), 'date'),
+                          amount('total', 'Totalt', result.total ?? ''),
+                          amount('tax', 'Varav moms', result.tax ?? ''),
+                          select(
+                            'vat',
+                            'Momssats',
+                            [['', 'Välj momssats'], ...vatOptions],
+                            ai ? result.vat : 25,
+                          ),
+                          field(
+                            'currency',
+                            'Valuta',
+                            result.currency || (ai ? '' : 'SEK'),
+                            'text',
+                            'required pattern="[A-Z]{3}"',
+                          ),
+                        ) +
+                        select(
+                          'account',
+                          'Konto',
+                          [['', 'Välj konto'], ...accounts],
+                          ai ? result.account : inflow ? '' : '5410',
+                        ) +
+                        '<label><input type="checkbox" required> Jag har kontrollerat betalning, belopp och kontering mot originalet</label>',
+                      'Godkänn och registrera',
+                      x.id,
+                    )
+                  : !book()
+                    ? empty('En bokföringsbehörig behöver godkänna.')
+                    : ''),
+              write() && !ai ? btn('analyse', 'Analysera med AI', x.id, '', 'Sparkles') : '',
+            ),
     )
   );
-};
+}
 actions.showFile = async (id) => {
   S.links[id] = await signed(findRow('documents', id).path);
   render();
@@ -94,5 +246,14 @@ actions.analyse = async (id) => {
   await edge('analyse', { id }, 'doc:' + id);
   await reloadView();
 };
-forms.review = (p, f) =>
-  commit('review', { ...p, id: f.dataset.id, total: ore(p.total), tax: ore(p.tax) }, requestId(f));
+changes.paymentKind = (el) => {
+  const payer = el.form.elements.payer;
+  payer.closest('.payer').hidden = payer.disabled = el.value !== 'private';
+  payer.required = !payer.disabled;
+  el.form.querySelector('input[type=checkbox]').checked = false;
+};
+forms.review = (p, f) => {
+  if (p.kind === 'private' && !p.payer?.trim()) throw Error('Ange vem som gjorde utlägget.');
+  if (['private', 'receipt', 'sale'].includes(p.kind)) p.due = p.day;
+  return commit('review', { ...p, id: f.dataset.id, total: ore(p.total), tax: ore(p.tax) }, requestId(f));
+};

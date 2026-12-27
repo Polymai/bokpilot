@@ -344,7 +344,294 @@ div.invoice-preview > p {
     gap: 8px;
   }
 }
+.payer p {
+  margin-top: 10px;
+  font-size: 13px;
+}
+.review-body {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+.review-body .grid {
+  align-items: start;
+}
+.bill-sheet {
+  container-type: inline-size;
+  align-content: start;
+  gap: 28px;
+  color: #0e2938;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+}
+.bill-sheet img {
+  max-width: 100%;
+  object-fit: contain;
+  object-position: left;
+}
+.bill-sheet small {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: #00645b;
+  font-weight: 700;
+  margin-bottom: 7px;
+}
+.bill-sheet strong {
+  display: block;
+  font-size: 16px;
+}
+.bill-head,
+.bill-summary,
+.bill-foot,
+.bill-parties {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px;
+  break-inside: avoid;
+}
+.bill-head {
+  border-top: 6px solid;
+  border-image: linear-gradient(to right, #00645b 24%, #75dbbf 24% 33%, #0e2938 33%) 1 0 0;
+  border-bottom: 1px solid #d5e0e0;
+  padding: 24px 0;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 21% minmax(0, 1fr);
+  gap: 12px;
+}
+.bill-head > div:last-child {
+  text-align: right;
+  color: #00645b;
+}
+.bill-head > div:first-child img {
+  display: block;
+  max-width: 90%;
+  max-height: 56px;
+  margin-bottom: 12px;
+}
+.bill-sheet .bill-texture {
+  width: 100%;
+  height: auto;
+}
+.bill-head h2 {
+  font-size: clamp(23px, 5cqi, 36px);
+  letter-spacing: -0.04em;
+  color: #0e2938;
+  margin: 0;
+}
+.bill-head strong {
+  font-size: clamp(17px, 3.8cqi, 22px);
+}
+.bill-pairs > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 5px;
+}
+.bill-pairs span,
+.bill-foot {
+  color: #495f6b;
+}
+.bill-summary {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+.bill-total {
+  background: #e6f5f0;
+  border-bottom: 2px solid #00645b;
+  color: #00645b;
+  align-items: center;
+  font-weight: 700;
+  padding: 12px;
+  margin-top: 14px;
+}
+.bill-total b {
+  font-size: clamp(17px, 3.4cqi, 22px);
+}
+.bill-memo,
+.bill-parties > :first-child,
+.bill-foot > div,
+.bill-summary strong {
+  white-space: pre-line;
+}
+.bill-foot {
+  border-top: 1px solid #d5e0e0;
+  padding-top: 14px;
+  margin-top: 26px;
+  font-size: 12px;
+}
+.bill-sheet .bill-items {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  font-size: clamp(11px, 2.1cqi, 14px);
+}
+.bill-sheet .bill-items :is(th, td) {
+  text-align: right;
+  padding: 10px 5px;
+  white-space: nowrap;
+  border-bottom: 1px solid #d5e0e0;
+}
+.bill-sheet .bill-items th {
+  background: #0e2938;
+  color: white;
+}
+.bill-summary .bill-pairs > div:last-child {
+  font-weight: 700;
+  border-top: 1px solid #d5e0e0;
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.bill-summary .bill-pairs > div:last-child span {
+  color: inherit;
+}
+.bill-pay {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #e6f5f0;
+  border-left: 5px solid #00645b;
+  padding: 20px;
+  break-inside: avoid;
+  margin-top: 32px;
+}
+.bill-pay > div:first-child {
+  padding-right: 14px;
+  white-space: pre-line;
+}
+.bill-pay > div:last-child {
+  text-align: right;
+  border-left: 1px solid #b2d6ca;
+  padding-left: 14px;
+}
+.bill-pay > div:last-child strong {
+  font-size: clamp(20px, 4.2cqi, 30px);
+  margin-bottom: 10px;
+}
+.bill-pay strong + small {
+  margin-top: 14px;
+}
+.bill-foot:has(.bill-brand) {
+  grid-template-columns: 1.1fr 1fr auto;
+}
+.bill-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 14px;
+  color: #0e2938;
+}
+.bill-brand img {
+  width: 20px;
+  height: 20px;
+}
+
+.bill-sheet .bill-items :is(th, td):first-child {
+  text-align: left;
+  white-space: normal;
+  width: 34%;
+}
+.bill-items td:last-child {
+  font-weight: 700;
+}
+@media screen {
+  .invoice-actions + .grid {
+    grid-template-columns: minmax(0, 2.5fr) minmax(240px, 1fr);
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .invoice-actions + .grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @container (max-width: 520px) {
+    .bill-head {
+      grid-template-columns: 1fr 1fr;
+    }
+    .bill-texture {
+      display: none;
+    }
+    .bill-pay > div:last-child {
+      text-align: left;
+      border: 0;
+      border-top: 1px solid #b2d6ca;
+      padding: 14px 0 0;
+    }
+    .bill-pay,
+    .bill-summary,
+    .bill-parties,
+    .bill-foot,
+    .bill-foot:has(.bill-brand) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+    .bill-items thead {
+      display: none;
+    }
+    .bill-items tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-bottom: 1px solid #d5e0e0;
+      padding: 10px 0;
+    }
+    .bill-sheet .bill-items td,
+    .bill-sheet .bill-items td:first-child {
+      width: auto;
+      text-align: left;
+      padding: 4px 0;
+      border: none;
+      font-size: 13px;
+      white-space: normal;
+    }
+    .bill-items td:first-child,
+    .bill-items td:last-child {
+      grid-column: 1/-1;
+      font-weight: 700;
+    }
+    .bill-items td::before {
+      color: #495f6b;
+      margin-right: 5px;
+    }
+    .bill-items td:nth-child(2)::before {
+      content: 'Antal';
+    }
+    .bill-items td:nth-child(3)::before {
+      content: 'À-pris';
+    }
+    .bill-items td:nth-child(4)::before {
+      content: 'Rabatt';
+    }
+    .bill-items td:nth-child(5)::before {
+      content: 'Moms';
+    }
+    .bill-items td:last-child::before {
+      content: 'Belopp';
+    }
+  }
+}
 @media print {
+  .bill-sheet {
+    container-type: normal;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+  .bill-sheet .bill-items {
+    font-size: 10pt;
+  }
+  .bill-sheet .bill-pay {
+    margin-top: 60px;
+  }
+  .bill-sheet .bill-head h2 {
+    font-size: 26pt;
+  }
+  .bill-sheet .bill-pay > div:last-child strong {
+    font-size: 20pt;
+  }
+  .invoice-actions + .grid .bill-sheet > div {
+    margin-bottom: 26px;
+  }
+
   #busy,
   .content:has(> .invoice-actions) > :not(.grid),
   .invoice-actions + .grid > :not(.paper),
@@ -362,7 +649,8 @@ div.invoice-preview > p {
   .invoice-actions + .grid .paper > * {
     margin-bottom: 14px;
   }
-  body:has(.invoice-actions), :root:has(.invoice-actions) {
+  body:has(.invoice-actions),
+  :root:has(.invoice-actions) {
     background: white;
   }
   .invoice-actions + .grid .paper th button {

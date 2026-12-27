@@ -40,7 +40,7 @@ function shell() {
    S.year,
  )}</select>
  <select aria-label="Period" data-change="month">${options([['', 'Hela året'], ...months.map((m, i) => [String(i + 1).padStart(2, '0'), m])], S.month)}</select>
- </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() ? row(link('documents', 'Nytt underlag', 'Upload', 'button'), link('editor', 'Ny faktura', 'Plus', 'button primary')) : ''}</div>${views[S.page]()}</main></div></div>`;
+ </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', 'Registrera försäljning', 'ArrowDownLeft', 'button'), link('editor', 'Ny faktura', 'Plus', 'button primary')) : ''}</div>${views[S.page]()}</main></div></div>`;
 }
 actions.menu = () => {
   let el = $('.app-shell');

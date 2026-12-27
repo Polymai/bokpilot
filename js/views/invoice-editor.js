@@ -1,3 +1,7 @@
+const invoiceMarks = {
+  carbmind: new URL('../../assets/carbmind.png', document.currentScript.src).href,
+  polymai: new URL('../../assets/polymai-mark.svg', document.currentScript.src).href,
+};
 function invoiceLine(x = {}) {
   return `<fieldset class="line">${row(
     select(
@@ -16,38 +20,60 @@ function invoiceLine(x = {}) {
   )}${field('name', 'Beskrivning', x.name)}${grid(field('qty', 'Antal', x.qty ?? 1, 'number', 'required min=".001" step=".001"'), field('unit', 'Enhet', x.unit || 'st'), amount('price', 'À-pris', (x.price ?? 0) / 100), amount('discount', 'Rabatt %', x.discount || 0, 'min="0" max="100" required'), select('vat', 'Moms', vatOptions, x.vat))}</fieldset>`;
 }
 function invoicePaper(i) {
-  let s = i.seller,
+  const s = i.seller,
     c = i.customer,
-    sign = i.kind === 'credit' ? -1 : 1;
-  return `<article class="paper">${i.seller.logo === company().logo && S.logo ? `<img src="${esc(S.logo)}" alt="Företagets logotyp">` : ''}<h2>${{ invoice: 'Faktura', quote: 'Offert', credit: 'Kreditfaktura' }[i.kind]} ${esc(i.number || '· Utkast')}</h2>
- ${grid(`<p><b>${esc(s.name)}</b><br>${esc(s.address)}<br>Org.nr ${esc(s.org)}<br>${esc(s.vat_id)}</p>`, `<p><b>${esc(c?.name || 'Välj kund')}</b><br>${esc(c?.address)}</p>`)}
- <p>Datum ${esc(i.day)} · ${i.kind === 'quote' ? 'Giltig till' : 'Förfallodag'} ${esc(i.due)}</p>${i.service_day && i.service_day !== i.day ? '<p>Leveransdatum ' + esc(i.service_day) + '</p>' : ''}
- ${table(
-   ['Beskrivning', 'Antal', 'À-pris', 'Rabatt', 'Moms', 'Netto'],
-   i.lines.map((l) => [
-     esc(l.name),
-     esc(l.qty + ' ' + l.unit),
-     numberCell(l.price),
-     esc(l.discount) + ' %',
-     esc(l.vat) + ' %',
-     numberCell(sign * l.net),
-   ]),
- )}
- <p>Exkl. moms <b>${money(sign * total(i.lines, (l) => l.net))}</b></p>
- ${[25, 12, 6, 0]
-   .filter((v) => i.lines.some((l) => +l.vat === v))
-   .map(
-     (v) =>
-       `<p>Moms ${v} %　${money(
-         sign *
-           total(
-             i.lines.filter((l) => +l.vat === v),
-             (l) => l.tax,
-           ),
-       )}</p>`,
-   )
-   .join('')}
-  <h3>Totalt ${money(sign * i.total)}</h3><p>${esc(i.memo)}</p><p>Betalning till ${esc(s.pay_to)}${i.number ? '<br>Ange referens ' + esc(i.number) : ''}</p></article>`;
+    credit = i.kind === 'credit',
+    quote = i.kind === 'quote',
+    sign = credit ? -1 : 1,
+    title = credit ? 'Kreditfaktura' : quote ? 'Offert' : 'Faktura';
+  const branded =
+    /^carb\s*mind\s*(ab)?$/i.test(s.name?.trim()) && String(s.org).replace(/\D/g, '') === '5594946203';
+  const logo = s.logo ? (s.logo === company().logo ? S.logo : '') : branded ? invoiceMarks.carbmind : '';
+  const texture = Array.from({ length: 77 }, (_, j) => {
+    const k = j % 11,
+      r = Math.floor(j / 11),
+      n = (7 * k + 3 * r + Math.floor((k * r) / 3)) % 13,
+      side = [3, 6, 9, 10, 10, 8, 7, 5, 4, 3, 2][k];
+    return n <= 2
+      ? ''
+      : `<rect x="${k * 10 + (10 - side) / 2}" y="${r * 10 + (10 - side) / 2}" width="${side}" height="${side}" fill="${n === 8 ? '#1fa68f' : n > 9 ? '#9edecf' : '#e6f5f0'}"/>`;
+  }).join('');
+  const pair = (k, v) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
+  const sum = (rows, key) => money(sign * total(rows, (l) => l[key]));
+  return `<article class="paper bill-sheet">
+    <div class="bill-head">
+      <div>${logo ? `<img src="${esc(logo)}" alt=""><b>${esc(s.name)}</b>` : '<strong>' + esc(s.name) + '</strong>'}</div>
+      <svg class="bill-texture" aria-hidden="true" viewBox="0 0 110 70">${texture}</svg>
+      <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) : 'UTKAST'}</b></div>
+    </div>
+    <div class="bill-parties">
+      <div><small>Mottagare</small><strong>${esc(c?.name || 'Välj kund')}</strong>${esc(c?.address)}${c?.org ? '<br>Org.nr ' + esc(c.org) : ''}</div>
+      <div class="bill-pairs">${pair(quote ? 'Offertdatum' : 'Fakturadatum', i.day)}${pair('Leveransdatum', i.service_day || i.day)}${pair(quote ? 'Giltig till' : 'Förfallodatum', i.due)}</div>
+    </div>
+    <table class="bill-items">
+      <thead><tr>${['Beskrivning', 'Antal', 'À-pris', 'Rabatt', 'Moms', 'Belopp'].map((t) => '<th>' + t + '</th>').join('')}</tr></thead>
+      <tbody>${i.lines.map((l) => `<tr><td>${esc(l.name)}</td><td>${esc(l.qty + ' ' + l.unit)}</td><td>${money(l.price)}</td><td>${esc(l.discount)} %</td><td>${esc(l.vat)} %</td><td>${money(sign * l.net)}</td></tr>`).join('')}</tbody>
+    </table>
+    <div class="bill-summary">
+      <small>Sammanställning</small>
+      <div class="bill-pairs">
+        ${pair('Exkl. moms', sum(i.lines, 'net'))}
+        ${[25, 12, 6, 0]
+          .map((v) => {
+            const rows = i.lines.filter((l) => +l.vat === v);
+            return rows.length ? pair('Moms ' + v + ' % på ' + sum(rows, 'net'), sum(rows, 'tax')) : '';
+          })
+          .join('')}
+        ${pair('Totalt inkl. moms', money(sign * i.total))}
+      </div>
+    </div>
+    ${i.memo ? '<div class="bill-memo"><small>Villkor och meddelande</small>' + esc(i.memo) + '</div>' : ''}
+    <div class="bill-pay">
+      <div><small>Betalning till</small><strong>${esc(s.pay_to || '–')}</strong><small>Referens</small><b>${esc(i.number || 'Tilldelas vid utfärdande')}</b></div>
+      <div><small>${credit ? 'Krediteras' : quote ? 'Offertbelopp' : i.number ? 'Att betala' : 'Utkast · ej för betalning'}</small><strong>${money(sign * i.total)}</strong><b>${quote ? 'Giltig till' : credit ? 'Datum' : 'Förfallodatum'} ${esc(i.due)}</b></div>
+    </div>
+    <div class="bill-foot"><div><b>${esc(s.name)}</b><br>${esc(s.address)}</div><div>Org.nr ${esc(s.org)}<br>Momsnr ${esc(s.vat_id)}</div>${branded ? '<b class="bill-brand"><img src="'+esc(invoiceMarks.polymai)+'" alt="">Polymai</b>' : ''}</div>
+  </article>`;
 }
 views.editor = () => {
   const i = S.form || findRow('invoices', S.param) || {};

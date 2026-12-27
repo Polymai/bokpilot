@@ -20,7 +20,7 @@ function explain(e) {
     return 'Kunde inte hämta eller spara uppgifterna. Kontrollera åtkomst och försök igen.';
   return t.slice(0, 230) || 'Försök igen.';
 }
-async function run(fn, msg = 'Arbetar…') {
+async function run(fn, msg = 'Arbetar…', timeout = 90000) {
   if (S.busy) return;
   let busy = $('#busy'),
     modal = $('#modal'),
@@ -30,7 +30,7 @@ async function run(fn, msg = 'Arbetar…') {
   else document.body.append(busy);
   $('strong', busy).textContent = msg;
   busy.hidden = false;
-  let timer = setTimeout(() => a.abort(), 90000);
+  let timer = setTimeout(() => a.abort(), timeout);
   try {
     await Promise.race([
       fn(),
