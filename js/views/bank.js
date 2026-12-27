@@ -1,4 +1,4 @@
-// Evidence is advisory. Neither bank allocation nor the posting engine reads this list.
+// Evidence cannot authorize posting. An explicit hold can prevent automatic matching.
 function savedBankHint(bank) {
   if (!book() || bank.dismissed || bank.allocated || bank.currency !== 'SEK') return null;
   const h = data('bank_suggestions').find(x => x.workspace_id === S.w && x.bank_id === bank.id && x.amount === bank.amount);
@@ -7,8 +7,8 @@ function savedBankHint(bank) {
   const p = h.payout_id && findRow('stripe_rows',h.payout_id);
   if (h.payout_id && (!p || p.kind !== 'payout' || p.bank_id || p.currency !== 'sek' || -p.net !== bank.amount)) return null;
   const g = p && stripeSettlement(p);
-  const warning = p ? !!(g.difference || !g.members.length || g.members.some(t=>t.kind==='payout'||t.currency!==p.currency) ||
-    (p.payout_id && p.payout_id !== p.source_id)) : h.warning;
+  const warning = h.auto_hold || (p ? !!(g.difference || !g.members.length || g.members.some(t=>t.kind==='payout'||t.currency!==p.currency) ||
+    (p.payout_id && p.payout_id !== p.source_id)) : h.warning);
   return {h,p,g,prior,warning};
 }
 function bankHintContent(b, item) {
@@ -25,7 +25,7 @@ function bankHintContent(b, item) {
     (prior ? '<p class="prior-year">Jämför med föregående års bokslut innan du registrerar försäljningen.</p>' : '') +
     row(doc ? btn('original','Visa sammanställning',doc.id,'quiet') : '',
         p ? btn('stripeGroup','Visa avräkning',p.id,'quiet') : '',
-        btn('dismiss','Avvisa förslag',b.id,'quiet')) + '</div>';
+        h.auto_hold ? badge('Automatisk matchning pausad') : btn('dismiss','Avvisa förslag',b.id,'quiet')) + '</div>';
 }
 function bankHintPanel(rows) {
   if (!book()) return '';
@@ -93,7 +93,7 @@ views.bank = () => {
               : book()
                 ? row(
                     btn('match', 'Matcha', b.id),
-                    btn('dismiss', b.dismissed ? 'Ångra' : 'Avvisa förslag', b.id, 'quiet'),
+                    bankHold(b.id) ? badge('Automatchning pausad') : btn('dismiss', b.dismissed ? 'Ångra' : 'Avvisa förslag', b.id, 'quiet'),
                   )
                 : badge('Öppen'),
           ]),
@@ -260,7 +260,8 @@ actions.match = (id) => {
       ? formBox(
           'match',
           select('target', 'Underlag eller verifikation', [['', 'Välj underlag'], ...opts], '') +
-            amount('amount', 'Belopp', (Math.abs(b.amount) - b.allocated) / 100),
+            amount('amount', 'Belopp', (Math.abs(b.amount) - b.allocated) / 100) +
+            (bankHold(id) ? '<label><input type="checkbox" required name="manual_review" value="'+esc(bankHold(id).id)+'"> Jag har utrett avvikelsen och vill matcha manuellt.</label>' : ''),
           'Godkänn',
           id,
         )
@@ -271,7 +272,7 @@ forms.match = (p, f) => {
   let [kind, target] = p.target.split('/');
   return commit(
     'match',
-    { rows: [{ kind, target, bank: f.dataset.id, amount: ore(p.amount) }] },
+    { manual_review:p.manual_review, rows: [{ kind, target, bank: f.dataset.id, amount: ore(p.amount) }] },
     requestId(f),
   );
 };

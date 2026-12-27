@@ -184,6 +184,9 @@ function targets() {
       })),
   ];
 }
+function bankHold(id) {
+  return data('bank_suggestions').find(s=>s.workspace_id===S.w && s.bank_id===id && s.auto_hold===true);
+}
 function proposals() {
   const candidates = stripeCandidates(),
     opts = targets(),
@@ -201,5 +204,5 @@ function proposals() {
     );
     if (list.length === 1) result.push({ b, t: list[0] });
   }
-  return result.filter((x) => result.filter((y) => y.t.id === x.t.id).length === 1);
+  return result.filter((x) => !bankHold(x.b.id) && result.filter((y) => y.t.id === x.t.id).length === 1);
 }

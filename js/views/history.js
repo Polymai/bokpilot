@@ -55,7 +55,7 @@ function historyReport(r) {
     (checked?badge('Stämmer i hela kronor'):'<small>Kontrollera saldon och perioder.</small>')+
     line('Kundfordringar i årsredovisningen',fmt(c?.receivables))+
     (c&&cross.length?'<div class="history-warn">'+line('Skillnad mot öppna förslag före avgifter',money(gross-c.receivables))+
-    '<small>Jämförelsen visar inte vilka poster som bokfördes. Beloppet ändras när förslag stängs. Ingen justering görs.</small></div>':
+    '<small>Jämförelsen visar inte vilka poster som bokfördes. Beloppet ändras när förslag stängs. Ingen justering görs.</small></div>'+yearEndReview(r):
     '<small>En årsredovisning och öppna förslag behövs för jämförelsen.</small>')+
     '</div></div>'+ (count?'<small>'+esc(count)+' kostnadsunderlag är sorterade per leverantör. Betalningssätt och kontering återstår att kontrollera.</small>':'')+
     '<details><summary>Kontroller och kostnader</summary>'+

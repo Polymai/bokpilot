@@ -1,4 +1,17 @@
 // A year-end comparison is never an opening entry or a source for posting.
+function yearEndReview(report) {
+  const x=report?.yearEndReview;
+  if (!book() || x?.version!==1 || x.state!=='unresolved' || x.currency!=='SEK' ||
+      !Array.isArray(x.orders) || !x.orders.length || !x.orders.every(o=>o && Number.isSafeInteger(o.amount)))return '';
+  const b=findRow('bank_rows',x.bankId);
+  const held=b && b.workspace_id===S.w && bankHold(b.id) && Math.abs(b.amount)>b.allocated;
+  return '<div class="history-warn" data-review-orders><strong>'+esc(x.provider)+' · '+money(total(x.orders,o=>o.amount))+
+    ' · årstillhörighet oklar</strong><small>Beloppet kan avse '+esc(x.possibleYear)+
+    '. Det är inte fastställt om köpen ingår i tidigare bokslut. Ingen ny intäkt eller moms har registrerats av denna kontroll.</small>'+
+    (held?'<small>Automatisk matchning är pausad för hela insättningen på '+money(b.amount)+' den '+esc(b.day)+'.</small>'+
+      btn('historyBank','Visa bankrad',b.id,'quiet'):'')+
+    '<details><summary>Visa orderreferenser</summary>'+x.orders.map(o=>'<small>'+esc(o.day)+' · '+esc(o.reference)+' · '+money(o.amount)+'</small>').join('')+'</details></div>';
+}
 function openingEvidence(report) {
   const d=report?.openingDraft, a=d?.amounts;
   if (!book() || d?.version!==1 || d.status!=='preliminary' || d.unit!=='SEK' ||
@@ -18,7 +31,7 @@ function openingEvidence(report) {
     '<small>SEB '+money(cash)+' och Stripe '+money(stripe)+' ger '+money(cash+stripe)+'. Årsredovisningen visar hela kronor.</small>':'';
   return '<div class="history-review" data-opening-evidence><div class="row">'+badge('Preliminärt · ej bokfört')+
     '<span>Balansräkning '+esc(d.sourceDate)+' · underlag för '+esc(d.asOf)+'</span></div>'+
-    '<div class="history-grid">'+group('Tillgångar',assets)+group('Eget kapital och skulder',equity)+'</div>'+detail+
+    '<div class="history-grid">'+group('Tillgångar',assets)+group('Eget kapital och skulder',equity)+'</div>'+detail+yearEndReview(report)+
     '<div class="history-warn"><strong>Återstår att utreda</strong><small>Vilka fakturor ingår i kundfordringarna? Vad ingår i övriga skulder? Ingen del har antagits vara privata utlägg.</small></div>'+
     '<small>Beloppen är sammanställda per post i årsredovisningen. De påverkar inte kontosaldon, rapporter eller kontering.</small></div>';
 }
