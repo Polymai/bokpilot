@@ -76,7 +76,11 @@ function periodReport(run) {
       '<h3>Det här återstår</h3>' +
       table(
         ['Datum', 'Referens', 'Orsak', ''],
-        r.missing.map(([path, day, ref, reason]) => [esc(day), esc(ref), esc(reason), link(path, 'Öppna')]),
+        r.missing.map(([path, day, ref, reason]) => {
+          const doc = path.startsWith('review/') && findRow('documents', path.slice(7));
+          const issue = doc?.status === 'pending' && selfBillingIssue(doc, suggestion(doc.id));
+          return [esc(day), esc(ref), esc(issue || reason), link(path, 'Öppna')];
+        }),
         'Inga avvikelser hittades i kontrollerade poster.',
       ) +
       (r.done.length

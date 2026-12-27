@@ -25,6 +25,20 @@ const archiveCategory = (doc, bill) =>
   ({ private: 'receipts', supplier: 'supplier', receipt: 'out', incoming: 'in', sale: 'sales' })[
     bill?.kind
   ] || doc.category;
+function pendingDocuments(docs) {
+  const waiting = docs.filter((d) => d.status === 'pending' && suggestion(d.id));
+  if (!waiting.length) return '';
+  const summaries = waiting.filter((d) => selfBillingSummary(d, suggestion(d.id)));
+  return panel(
+    'Sparat i arkivet',
+    '<p>' + waiting.length + ' analyserade underlag väntar på behandling. Du kan fortsätta ladda upp fler.</p>' +
+    (summaries.length
+      ? '<p>För självfakturor behövs även specifikationen med köpare och exakt moms.</p>' +
+        summaries.map((d) => link('review/' + d.id, 'Komplettera med Excel · ' + (suggestion(d.id).reference || d.name))).join('')
+      : '') +
+    (book() ? link('assistant', 'Till periodkörningen', 'ArrowRight', 'button') : ''),
+  );
+}
 function documentsView() {
   const byDocument = new Map(data('bills').map((b) => [b.document_id, b]));
   const archiveType = (doc) => archiveCategory(doc, byDocument.get(doc.id));
@@ -72,7 +86,9 @@ function documentsView() {
                     'Välj filer',
                     '',
                     'file',
-                    'accept="image/jpeg,image/png,application/pdf" multiple',
+                    S.page === 'in' && book()
+                      ? 'accept="image/jpeg,image/png,application/pdf,.xlsx" multiple'
+                      : 'accept="image/jpeg,image/png,application/pdf" multiple',
                   ),
                   field(
                     'camera',
@@ -82,12 +98,16 @@ function documentsView() {
                     'accept="image/jpeg,image/png" capture="environment"',
                   ),
                 ) +
+                (S.page === 'in' && book()
+                  ? '<p>Benifex · Välj sammanställningen och Excel-specifikationen tillsammans. Excel-filen läses lokalt och sparas inte.</p>'
+                  : '') +
                 '<p>Varje ny PDF, JPG eller PNG skickas till OpenAI för analys. Uppladdningen bokför ingenting. Granska själv eller starta kontering hos AI-ekonomen. Max 15 MB per fil.</p>',
               'Ladda upp och analysera',
             ),
           S.page === 'in' ? link('editor', 'Skapa kundfaktura', 'Plus', 'button') : '',
         )
       : '') +
+    pendingDocuments(docs) +
     panel(
       'Arkiv',
       formBox(
@@ -141,11 +161,11 @@ function documentsView() {
                   ? proposalTypes[suggestion(x.id)?.kind] || categories.sales
                   : categories[archiveType(x)],
               ),
-              esc(x.party || suggestion(x.id)?.party),
+              esc(x.party || externalParty(suggestion(x.id)?.party)),
               badge(
                 x.status === 'pending'
                   ? suggestion(x.id)
-                    ? 'Granska AI-förslag'
+                    ? selfBillingSummary(x, suggestion(x.id)) ? 'Specifikation behövs' : 'Analyserat'
                     : 'Tolkning saknas'
                   : 'Klar',
               ),
@@ -190,7 +210,11 @@ actions.clearFilter = () => {
 };
 views.documents = views.in = views.out = documentsView;
 forms.upload = async (p, f) => {
-  const files = [...f.elements.files.files, ...f.elements.camera.files];
+  const selected = [...f.elements.files.files, ...f.elements.camera.files];
+  const specs = selected.filter((file) => /\.xlsx$/i.test(file.name));
+  const files = selected.filter((file) => !specs.includes(file));
+  if (specs.length && (!book() || p.category !== 'sales' || specs.length !== 1 || files.length !== 1))
+    throw Error('Välj en sammanställning och en Excel-specifikation tillsammans. Finns underlaget redan? Öppna det i arkivet och välj Excel-filen där.');
   if (!files.length) throw Error('Välj en fil först.');
   const w = S.w,
     signal = S.busy.signal,
@@ -232,7 +256,19 @@ forms.upload = async (p, f) => {
   if (S.w !== w || signal.aborted) return;
   S.filter = null;
   render();
-  if (files.length === 1) go('review/' + last.id);
+  if (files.length === 1) {
+    const doc = findRow('documents', last.id);
+    if (specs.length && doc?.status === 'pending' && suggestion(doc.id) && selfBillingSummary(doc, suggestion(doc.id))) {
+      history.pushState(null, '', '#review/' + doc.id);
+      render();
+      window.scrollTo(0, 0);
+      return showSpecification(specs[0]);
+    }
+    if (specs.length) throw Error('Excel-filen kunde inte kopplas till en öppen självfaktura. Kontrollera underlaget i arkivet.');
+    if (doc?.status === 'approved' || failed || !suggestion(last.id) || doc?.category !== p.category)
+      go('review/' + last.id);
+    else notify('Underlaget är sparat. Inget har bokförts.');
+  }
   if (failed || skipped.length || files.length > 1)
     notify(
       [
