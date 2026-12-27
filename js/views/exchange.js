@@ -1,4 +1,5 @@
 views.exchange = () =>
+  historyPanel() +
   panel(
     'Exportera ' + period().join(' – '),
     book()

@@ -64,7 +64,7 @@ views.bank = () => {
             'bankFile',
             field('file', 'CSV, Excel eller PDF', '', 'file', 'accept=".csv,.xlsx,.xls,.pdf" required'),
             'Förhandsgranska',
-          ),
+          ),historySummary(),
         )
       : '') +
     (S.bank ? bankPreview() : bankHintPanel(rows)) +

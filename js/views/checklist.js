@@ -104,7 +104,7 @@ function periodChecklist(compact = false) {
       '</div></details>';
   };
   return panel('Periodens checklista',stats + '<div class="row">' +
-    btn('toPeriod','Till konteringen','','quiet','ArrowDownLeft') +
+    btn('toPeriod','Till konteringen','','quiet','ArrowDownLeft') + historySummary() +
     '<small>Öppna en rad för att se vad som återstår. Du startar konteringen själv.</small></div><div class="check-columns">' +
     checkFlows.map(([heading,rows])=>'<section><h3>' + heading + '</h3>' + rows.map(section).join('') + '</section>').join('') +
     '</div><small>Bockarna uppdateras från registrerade poster. Samma affär kan ingå i flera kontroller. En tom kategori visar att det saknas poster för den valda perioden.</small>',refresh);
