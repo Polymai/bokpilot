@@ -9,7 +9,7 @@ function render() {
         : !S.w || !member()
           ? onboarding()
           : shell();
-    document.title = 'Bokpilot · ' + ($('h1')?.textContent || 'Bokföring');
+    document.title = $('.invoice-actions')?.dataset.printTitle || 'Bokpilot · ' + ($('h1')?.textContent || 'Bokföring');
   } catch (e) {
     app.innerHTML = panel(
       'Vyn kunde inte visas',

@@ -31,7 +31,7 @@ function invoiceDetail(x) {
         ? btn('repeat', 'Skapa nästa utkast', x.id)
         : '',
     ) +
-    (draft ? '' : `<div class="row invoice-actions" role="group" aria-label="Dokumentåtgärder">
+    (draft ? '' : `<div class="row invoice-actions" data-print-title="${esc(invoiceFilename(x))}" role="group" aria-label="Dokumentåtgärder">
       ${btn('print', 'Skriv ut', '', '', 'Printer')}
       ${btn('pdf', 'Ladda ner PDF', x.id, 'primary', 'Download')}
       ${write() ? btn('email', 'Skicka via e-post', x.id, '', 'Mail') : ''}
@@ -150,6 +150,7 @@ forms.pay = (p, f) => {
   let [type, id] = f.dataset.id.split('/');
   return commit('pay', { ...p, id, type, amount: ore(p.amount) }, requestId(f));
 };
+const invoiceFilename = (x) => documentName(x) + '-' + String(x.number || 'UTKAST').replace(/[^\w.-]/g, '_');
 const documentName = (x) => ({ invoice: 'Faktura', quote: 'Offert', credit: 'Kreditfaktura' })[x.kind];
 actions.previewInvoice = async (id, el) => {
   if (el.form && !el.form.reportValidity()) return;
@@ -161,7 +162,7 @@ actions.previewInvoice = async (id, el) => {
   });
   const bytes = Uint8Array.from(atob(result.pdf), c => c.charCodeAt(0));
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  const name = documentName(source) + '-UTKAST.pdf';
+  const name = invoiceFilename({ kind }) + '.pdf';
   const preview = navigator.pdfViewerEnabled
     ? `<iframe class="invoice-preview" title="Utkast som PDF" src="${url}"></iframe>`
     : `<div class="invoice-preview"><p>Webbläsaren kan inte visa PDF direkt. Ladda ner utkastet för att se sidindelningen.</p>
@@ -190,7 +191,7 @@ actions.pdf = async (id) => {
   const blob = await response.blob();
   if (await blob.slice(0, 5).text() !== '%PDF-') throw Error('Dokumentet är inte en giltig PDF.');
   const link = document.createElement('a');
-  link.download = documentName(x) + '-' + String(x.number).replace(/[^\w.-]/g, '_') + '.pdf';
+  link.download = invoiceFilename(x) + '.pdf';
   link.href = URL.createObjectURL(blob);
   document.body.append(link);
   link.click();

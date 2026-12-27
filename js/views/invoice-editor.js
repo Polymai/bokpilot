@@ -29,21 +29,16 @@ function invoicePaper(i) {
   const branded =
     /^carb\s*mind\s*(ab)?$/i.test(s.name?.trim()) && String(s.org).replace(/\D/g, '') === '5594946203';
   const logo = s.logo ? (s.logo === company().logo ? S.logo : '') : branded ? invoiceMarks.carbmind : '';
-  const texture = Array.from({ length: 77 }, (_, j) => {
-    const k = j % 11,
-      r = Math.floor(j / 11),
-      n = (7 * k + 3 * r + Math.floor((k * r) / 3)) % 13,
-      side = [3, 6, 9, 10, 10, 8, 7, 5, 4, 3, 2][k];
-    return n <= 2
-      ? ''
-      : `<rect x="${k * 10 + (10 - side) / 2}" y="${r * 10 + (10 - side) / 2}" width="${side}" height="${side}" fill="${n === 8 ? '#1fa68f' : n > 9 ? '#9edecf' : '#e6f5f0'}"/>`;
-  }).join('');
+  const subBrand = branded
+    ? '<b class="bill-brand"><img src="' + esc(invoiceMarks.polymai) + '" alt="">Polymai</b>'
+    : logo
+      ? '<b>' + esc(s.name) + '</b>'
+      : '';
   const pair = (k, v) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
   const sum = (rows, key) => money(sign * total(rows, (l) => l[key]));
   return `<article class="paper bill-sheet">
     <div class="bill-head">
-      <div>${logo ? `<img src="${esc(logo)}" alt=""><b>${esc(s.name)}</b>` : '<strong>' + esc(s.name) + '</strong>'}</div>
-      <svg class="bill-texture" aria-hidden="true" viewBox="0 0 110 70">${texture}</svg>
+      <div>${logo ? `<img class="bill-logo" src="${esc(logo)}" alt="${esc(s.name)}">` : '<strong>' + esc(s.name) + '</strong>'}${subBrand}</div>
       <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) : 'UTKAST'}</b></div>
     </div>
     <div class="bill-parties">
@@ -72,7 +67,7 @@ function invoicePaper(i) {
       <div><small>Betalning till</small><strong>${esc(s.pay_to || '–')}</strong><small>Referens</small><b>${esc(i.number || 'Tilldelas vid utfärdande')}</b></div>
       <div><small>${credit ? 'Krediteras' : quote ? 'Offertbelopp' : i.number ? 'Att betala' : 'Utkast · ej för betalning'}</small><strong>${money(sign * i.total)}</strong><b>${quote ? 'Giltig till' : credit ? 'Datum' : 'Förfallodatum'} ${esc(i.due)}</b></div>
     </div>
-    <div class="bill-foot"><div><b>${esc(s.name)}</b><br>${esc(s.address)}</div><div>Org.nr ${esc(s.org)}<br>Momsnr ${esc(s.vat_id)}</div>${branded ? '<b class="bill-brand"><img src="'+esc(invoiceMarks.polymai)+'" alt="">Polymai</b>' : ''}</div>
+    <div class="bill-foot"><div><b>${esc(s.name)}</b><br>${esc(s.address)}</div><div>Org.nr ${esc(s.org)}<br>Momsnr ${esc(s.vat_id)}</div></div>
   </article>`;
 }
 views.editor = () => {

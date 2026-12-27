@@ -55,6 +55,24 @@ const accessFields = (x) =>
       x.payroll,
     ),
   );
+function invoiceSeries(c) {
+  if (!Number.isInteger(c.invoice_next)) return '';
+  const locked = data('invoices').some(
+    (i) => ['invoice', 'credit'].includes(i.kind) && /^\d{4}-\d+$/.test(i.number),
+  );
+  return (
+    (locked
+      ? '<p>Fakturor och krediter delar en aktiv nummerserie. Startnumret är låst.</p>'
+      : field(
+          'invoice_start',
+          'Startnummer för fakturor och krediter',
+          c.invoice_next,
+          'number',
+          'min="1" max="999999999" step="1" required',
+        ) + '<p>Startnumret låses när den första fakturan eller krediten i den nya serien utfärdas.</p>') +
+    '<p>Dokumentets år läggs till automatiskt. Offerter har en egen serie med prefixet OFF.</p>'
+  );
+}
 views.settings = () => {
   const c = company(),
     plan = data('plans').find((x) => x.slug === 'standard' && x.active),
@@ -68,6 +86,7 @@ views.settings = () => {
               'settings',
               `<p>${esc(c.org)} · ${c.method === 'cash' ? 'Kontantmetoden' : 'Faktureringsmetoden'}</p>` +
                 companyFields(c) +
+                invoiceSeries(c) +
                 field('file', 'Logotyp', '', 'file', 'accept="image/png,image/jpeg"'),
               'Spara uppgifter',
             ),
@@ -141,6 +160,7 @@ views.settings = () => {
   );
 };
 forms.settings = async (p, f) => {
+  if (f.elements.invoice_start?.defaultValue === p.invoice_start) delete p.invoice_start;
   if (p.file.size) {
     p.logo = (await upload(p.file, 'logo')).path;
     S.logo = null;
