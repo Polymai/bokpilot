@@ -36,7 +36,7 @@ function invoicePaper(i) {
   return `<article class="paper bill-sheet">
     <div class="bill-head">
       <div>${issuer}</div>
-      <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) : 'UTKAST'}</b></div>
+      <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) + (i.textRevision ? ' · Texträttelse ' + esc(i.textRevision) + ' · ' + esc(i.correctedDay) : '') : 'UTKAST'}</b></div>
     </div>
     <div class="bill-parties">
       <div><small>Mottagare</small><strong>${esc(c?.name || 'Välj kund')}</strong>${esc(c?.address)}${c?.org ? '<br>Org.nr ' + esc(c.org) : ''}</div>

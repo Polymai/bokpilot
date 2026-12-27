@@ -1,4 +1,10 @@
-// A correction is a separate document. The original paper, PDF and totals are never rebuilt from it.
+// The issued snapshot is immutable. Present a copy with the latest saved wording.
+function invoiceCopy(x, history = textHistory(x.id)) {
+  if (!history.length) return x;
+  const text = currentTexts(x, history), last = history.at(-1);
+  return {...x, memo:text.memo, lines:x.lines.map((l,n)=>({...l,name:text[n]})),
+    textRevision:last.revision, correctedDay:correctionDay(last)};
+}
 const textHistory = (id) => data('invoice_corrections').filter(x => x.invoice_id === id)
   .sort((a,b) => a.revision - b.revision);
 const correctionDay = (r) => new Date(r.created_at).toLocaleDateString('sv-SE', {timeZone:'Europe/Stockholm'});
@@ -23,8 +29,10 @@ actions.duplicateInvoice = id => {
   });
 };
 function correctionHistory(x, history) {
-  if (!history.length) return '';
-  return '<h3>Texträttelser</h3><p>Originalet visas oförändrat. Öppna en rättelse för att skriva ut den eller spara som PDF.</p>' +
+  if (x.status === 'draft') return '';
+  const original = btn('originalPdf', 'Ladda ner arkiverat original', x.id, 'quiet', 'Download');
+  if (!history.length) return original;
+  return original + '<h3>Texträttelser</h3><p>Fakturan visar den senaste texten. Belopp och fakturanummer är oförändrade.</p>' +
     history.slice().reverse().map(r => row(link('invoices/' + r.id,'Rättelse ' + r.revision + ' · ' + correctionDay(r)))).join('');
 }
 actions.correctInvoice = id => {
@@ -45,14 +53,15 @@ forms.correctInvoice = async ({expected,...fields},f) => {
     if (el.value !== el.defaultValue) edits[el.name] = fields[el.name];
   }
   if (!Object.keys(edits).length) throw Error('Ändra minst en text innan du sparar.');
-  const id = await unwrap(db.rpc('correct_invoice_text', {
+  await unwrap(db.rpc('correct_invoice_text', {
     w, invoice, expected:Number(expected), edits, token:requestId(f),
   }).abortSignal(AbortSignal.any([S.controller.signal,S.busy.signal])));
   if (S.w !== w) return;
   await refresh();
   if (S.w !== w) return;
   $('#modal').close();
-  go('invoices/' + id);
+  go('invoices/' + invoice);
+  notify('Texten är sparad och visas nu på fakturan och i PDF-filen.');
 };
 function correctionDetail(r) {
   const x = findRow('invoices',r.invoice_id);
@@ -68,5 +77,5 @@ function correctionDetail(r) {
       '</small><h2>Texträttelse ' + r.revision + '</h2><p>Faktura ' + esc(x.number) + ' daterad ' + esc(x.day) +
       '<br>Mottagare ' + esc(x.customer.name) + '<br>Rättelsedatum ' + correctionDay(r) + '</p>' + body +
       '<p>Den här rättelsen hör till faktura ' + esc(x.number) + '. Belopp och moms är oförändrade. Ingen ny betalning begärs.</p></article>',
-      panel('Till kunden','<p>Spara rättelsen som PDF i utskriftsdialogen och skicka den tillsammans med originalfakturan. Inget har skickats automatiskt.</p>'));
+      panel('Till kunden','<p>Gå tillbaka till fakturan för att ladda ner hela fakturan med den senaste texten. Här visas bara den här ändringen.</p>'));
 }

@@ -7,7 +7,7 @@ async function archiveInvoice({ id }) {
   }
 }
 function invoiceDetail(x) {
-  const history = textHistory(x.id), draft = x.status === 'draft',
+  const history = textHistory(x.id), copy = invoiceCopy(x,history), draft = x.status === 'draft',
     schedule = data('schedules').find((s) => s.invoice_id === x.id);
   return (
     row(
@@ -34,13 +34,14 @@ function invoiceDetail(x) {
         ? btn('repeat', 'Skapa nästa utkast', x.id)
         : '',
     ) +
-    (draft ? '' : `<div class="row invoice-actions" data-print-title="${esc(invoiceFilename(x))}" role="group" aria-label="Dokumentåtgärder">
+    (draft ? '' : `<div class="row invoice-actions" data-print-title="${esc(invoiceFilename(copy))}" role="group" aria-label="Dokumentåtgärder">
+      ${btn('issuedPreview', 'Förhandsgranska PDF', x.id, '', 'Eye')}
       ${btn('print', 'Skriv ut', '', '', 'Printer')}
       ${btn('pdf', 'Ladda ner PDF', x.id, 'primary', 'Download')}
       ${write() ? btn('email', 'Skicka via e-post', x.id, '', 'Mail') : ''}
     </div>`) +
     grid(
-      invoicePaper(x),
+      invoicePaper(copy),
       panel(
         'Historik',
         `<p>Betalt ${money(x.paid)}</p>${x.voucher_id ? link('accounting/' + x.voucher_id, 'Öppna verifikation') : ''}${x.original_id ? link('invoices/' + x.original_id, 'Ursprungsfaktura') : ''}` +
@@ -157,7 +158,7 @@ forms.pay = (p, f) => {
   let [type, id] = f.dataset.id.split('/');
   return commit('pay', { ...p, id, type, amount: ore(p.amount) }, requestId(f));
 };
-const invoiceFilename = (x) => documentName(x) + '-' + String(x.number || 'UTKAST').replace(/[^\w.-]/g, '_');
+const invoiceFilename = (x) => documentName(x) + '-' + String(x.number || 'UTKAST').replace(/[^\w.-]/g, '_') + (x.textRevision ? '-R' + x.textRevision : '');
 const documentName = (x) => ({ invoice: 'Faktura', quote: 'Offert', credit: 'Kreditfaktura' })[x.kind];
 actions.previewInvoice = async (id, el) => {
   if (el.form && !el.form.reportValidity()) return;
@@ -167,26 +168,40 @@ actions.previewInvoice = async (id, el) => {
   const result = await edge('invoice-preview', {
     draft: { kind, day, due, service_day, memo, customer_id, lines, total },
   });
-  const bytes = Uint8Array.from(atob(result.pdf), c => c.charCodeAt(0));
-  const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-  const name = invoiceFilename({ kind }) + '.pdf';
+  showInvoicePdf(pdfBlob(result.pdf), { ...source, seller: company(), customer: findRow('contacts', customer_id), number: null });
+};
+const pdfBlob = pdf => new Blob([Uint8Array.from(atob(pdf), c => c.charCodeAt(0))], {type:'application/pdf'});
+function showInvoicePdf(blob, copy) {
+  const url = URL.createObjectURL(blob);
+  const name = invoiceFilename(copy) + '.pdf', draft = !copy.number;
   const preview = navigator.pdfViewerEnabled
-    ? `<iframe class="invoice-preview" title="Utkast som PDF" src="${url}"></iframe>`
-    : `<div class="invoice-preview"><p>Webbläsaren kan inte visa PDF direkt. Ladda ner utkastet för att se sidindelningen.</p>
-        ${invoicePaper({ ...source, seller: company(), customer: findRow('contacts', customer_id), number: null })}</div>`;
-  dialog(
-    'Förhandsgranska PDF',
-    `<div class="row spread"><strong>UTKAST · Ej utfärdat</strong>
-      <a class="button" href="${url}" download="${esc(name)}">${icon('Download')}Ladda ner utkast</a></div>
-      ${preview}`,
-  );
+    ? `<iframe class="invoice-preview" title="${draft ? 'Utkast' : 'Faktura'} som PDF" src="${url}"></iframe>`
+    : `<div class="invoice-preview"><p>Webbläsaren kan inte visa PDF direkt. Ladda ner filen för att se sidindelningen.</p>
+        ${invoicePaper(copy)}</div>`;
+  dialog('Förhandsgranska PDF',
+    `<div class="row spread"><strong>${draft ? 'UTKAST · Ej utfärdat' : esc(name)}</strong>
+      <a class="button" href="${url}" download="${esc(name)}">${icon('Download')}${draft ? 'Ladda ner utkast' : 'Ladda ner PDF'}</a></div>
+      ${preview}`);
   const modal = $('#modal');
   modal.addEventListener('close', () => {
     modal.querySelector('.invoice-preview')?.remove();
     URL.revokeObjectURL(url);
   }, { once: true });
-};
-actions.pdf = async (id) => {
+}
+async function issuedPdf(id, preview) {
+  const x = findRow('invoices', id);
+  if (!x || x.status === 'draft') throw Error('Välj ett utfärdat dokument.');
+  const copy = invoiceCopy(x), textRevision = copy.textRevision || 0;
+  const result = await edge('invoice-pdf', { id, textRevision });
+  if (!result.pdf || result.textRevision !== textRevision) throw Error('Kunde inte bekräfta PDF-versionen. Ladda om fakturan.');
+  const blob = pdfBlob(result.pdf);
+  if (await blob.slice(0, 5).text() !== '%PDF-') throw Error('Dokumentet är inte en giltig PDF.');
+  if (preview) showInvoicePdf(blob, copy);
+  else downloadInvoice(blob, invoiceFilename(copy));
+}
+actions.pdf = id => issuedPdf(id, false);
+actions.issuedPreview = id => issuedPdf(id, true);
+actions.originalPdf = async (id) => {
   const x = findRow('invoices', id);
   if (!x || x.status === 'draft') throw Error('Välj ett utfärdat dokument.');
   const { url } = await edge('invoice-pdf', { id });
@@ -197,8 +212,11 @@ actions.pdf = async (id) => {
   if (!response.ok) throw Error('Kunde inte hämta PDF-filen. Försök igen.');
   const blob = await response.blob();
   if (await blob.slice(0, 5).text() !== '%PDF-') throw Error('Dokumentet är inte en giltig PDF.');
+  downloadInvoice(blob, invoiceFilename(x) + '-Original');
+};
+function downloadInvoice(blob, name) {
   const link = document.createElement('a');
-  link.download = invoiceFilename(x) + '.pdf';
+  link.download = name + '.pdf';
   link.href = URL.createObjectURL(blob);
   document.body.append(link);
   link.click();
@@ -209,8 +227,9 @@ for (let a of ['email', 'remind'])
   actions[a] = (id) => {
     const i = findRow('invoices', id);
     if (!i.customer.email) throw Error('Kunden saknar e-postadress.');
-    confirmAction('Skicka ' + (a === 'remind' ? 'påminnelse' : 'dokument'), i.customer.email, async () => {
-      await edge('send-email', { id, kind: a }, a + id + (a === 'remind' ? today() : ''));
+    const textRevision = invoiceCopy(i).textRevision || 0;
+    confirmAction('Skicka ' + (a === 'remind' ? 'påminnelse' : 'dokument'), i.customer.email + (textRevision ? ' · Texträttelse ' + textRevision : ''), async () => {
+      await edge('send-email', { id, kind: a, textRevision }, a + id + (a === 'remind' ? today() : ''));
       await reloadView();
     });
   };
