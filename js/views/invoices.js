@@ -223,13 +223,69 @@ function downloadInvoice(blob, name) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
 };
-for (let a of ['email', 'remind'])
-  actions[a] = (id) => {
-    const i = findRow('invoices', id);
-    if (!i.customer.email) throw Error('Kunden saknar e-postadress.');
-    const textRevision = invoiceCopy(i).textRevision || 0;
-    confirmAction('Skicka ' + (a === 'remind' ? 'påminnelse' : 'dokument'), i.customer.email + (textRevision ? ' · Texträttelse ' + textRevision : ''), async () => {
-      await edge('send-email', { id, kind: a, textRevision }, a + id + (a === 'remind' ? today() : ''));
-      await reloadView();
-    });
+function composeInvoice(i, kind, from) {
+  const name = documentName(i), remind = kind === 'remind';
+  const subject = (remind ? 'Påminnelse · ' : '') + name + ' ' + i.number + ' från ' + i.seller.name;
+  const intro = remind ? 'Här kommer en påminnelse om faktura ' + i.number + '.' :
+    'Här kommer ' + name.toLowerCase() + ' ' + i.number + ' från ' + i.seller.name + ' som PDF.';
+  const amount = i.kind === 'quote' ? 'Offertbelopp ' + money(i.total) + '. Giltig till ' + i.due + '.' :
+    i.kind === 'credit' ? 'Krediterat belopp ' + money(i.total) + '.' :
+    i.status === 'credited' ? 'Fakturan är krediterad.' : i.total <= i.paid ? 'Fakturan är betald.' :
+    'Att betala ' + money(i.total-i.paid) + '. Förfallodatum ' + i.due + '.';
+  const text = ['Hej!',intro + (i.textRevision ? ' Fakturatexten är rättad. Fakturanummer och belopp är oförändrade.' : ''),
+    amount, 'Med vänliga hälsningar\n' + i.seller.name].join('\n\n');
+  const label = remind ? 'Skicka påminnelse' : 'Skicka ' + name.toLowerCase();
+  dialog(label,formBox('sendInvoice',
+    '<div class="mail-from"><span>Från</span><strong>' + esc(from || 'Avsändare saknas för företaget') + '</strong></div>' +
+    field('to','Till',i.customer.email || '','email','required maxlength="254" autocomplete="off"') +
+    '<small>Adressen gäller bara detta mejl. Kundregistret ändras inte.</small>' +
+    field('cc','Kopia (valfritt)','','email','multiple placeholder="Separera flera adresser med komma"') +
+    field('subject','Ämne',subject,'text','required maxlength="180"') +
+    '<label>Meddelande<textarea name="text" rows="9" required maxlength="6000">'+esc(text)+'</textarea></label>' +
+    '<div class="mail-file">' + row('<b>'+esc(invoiceFilename(i))+'.pdf</b>',
+      btn('mailAttachment','Visa PDF',i.id,'quiet','Eye')) + '<div data-mail-preview hidden></div></div>' +
+    '<div class="row spread">'+btn('copyMail','Kopiera mejltext','','quiet') +
+      (from ? submit(label,'Mail') : '<small>Anslut ett e-postkonto för att skicka.</small>') + '</div>',null,i.id));
+  const form=$('#modal form');
+  form.dataset.kind=kind;
+  form.dataset.from=from||'';
+  form.dataset.revision=String(i.textRevision||0);
+  form.dataset.workspace=S.w;
+  form.elements.to.focus();
+}
+for (const kind of ['email','remind']) {
+  actions[kind] = async id => {
+    const w=S.w, current=invoiceCopy(findRow('invoices',id));
+    const {from}=await edge('invoice-sender');
+    if (w===S.w && S.param===id) composeInvoice(current,kind,from);
   };
+}
+actions.copyMail = async (_,el) => {
+  await navigator.clipboard.writeText(el.form.elements.text.value);
+  el.textContent='Kopierad';
+};
+actions.mailAttachment = async (id,el) => {
+  const f=el.form, target=$('[data-mail-preview]',f);
+  if (!target.hasChildNodes()) {
+    const result=await edge('invoice-pdf',{id,textRevision:Number(f.dataset.revision)});
+    if (!result.pdf || result.textRevision!==Number(f.dataset.revision) || !f.isConnected || S.w!==f.dataset.workspace)
+      throw Error('Ladda om fakturan och försök igen.');
+    const url=URL.createObjectURL(pdfBlob(result.pdf));
+    $('#modal').addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+    target.innerHTML=(navigator.pdfViewerEnabled ? '<iframe title="Bifogad PDF" src="'+url+'"></iframe>' : '')+
+      '<a href="'+url+'" target="_blank" rel="noopener">Öppna PDF i ny flik</a>';
+  }
+  target.hidden=!target.hidden;
+  el.textContent=target.hidden?'Visa PDF':'Dölj PDF';
+};
+forms.sendInvoice = async (message,f) => {
+  if (f.dataset.workspace!==S.w || !write()) throw Error('Öppna fakturan på nytt.');
+  const id=f.dataset.id, kind=f.dataset.kind, textRevision=Number(f.dataset.revision);
+  const {sent}=await edge('send-email',{id,kind,textRevision,message,from:f.dataset.from},requestId(f));
+  if (!sent) throw Error('Utskicket kunde inte bekräftas. Kontrollera historiken.');
+  if (S.w!==f.dataset.workspace) return;
+  $('#modal').close();
+  notify('E-postservern tog emot mejlet till ' + message.to + '.');
+  await refresh();
+  render();
+};

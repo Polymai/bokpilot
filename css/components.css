@@ -790,3 +790,18 @@ div.invoice-preview > p {
 .history-warn small {color:#624716}
 @media(max-width:1050px) {.history-grid {grid-template-columns:1fr;gap:16px}}
 @media(max-width:520px) {.history-entry,.history-line {font-size:13px}.history-view .check-stats>div {padding:10px}}
+
+/* Invoice email composer */
+dialog:has([data-form="sendInvoice"]) { width:min(740px,96vw); }
+form[data-form="sendInvoice"] {gap:14px;}
+form[data-form="sendInvoice"] > small {margin-top:-9px;}
+form[data-form="sendInvoice"] textarea {line-height:1.45;resize:vertical;}
+.mail-from,.mail-file {background:var(--soft,#f2f7f6);border-radius:10px;padding:10px 14px;overflow-wrap:anywhere;}
+.mail-from {display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;}
+.mail-from span {font-size:13px;}
+.mail-file .row {justify-content:space-between;}
+.mail-file iframe {border:0;width:100%;height:55dvh;margin:12px 0;}
+@media(max-width:540px){
+  dialog:has([data-form="sendInvoice"]){padding:16px;}
+  form[data-form="sendInvoice"] .row.spread button {width:100%;}
+}

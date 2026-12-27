@@ -86,7 +86,8 @@ const waiting = {
   portal: 'Öppnar abonnemang…',
   archive: 'Samlar dokument…',
   upload: 'Laddar upp…',
-  email: 'Skickar faktura…',
+  email: 'Öppnar mejl…',
+  sendInvoice: 'Skickar mejlet…',
 };
 function dispatch(fn, args, name) {
   if (!fn) return;
