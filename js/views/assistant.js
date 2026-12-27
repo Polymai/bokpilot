@@ -1,3 +1,45 @@
+function agentSummary(run) {
+  const r = run.result;
+  if (!r.missing.length) return '';
+  if (!r.agent)
+    return row(
+      empty('Rapporten är sparad. AI-prioriteringen saknas.'),
+      btn('reviewPeriod', 'Försök igen med AI', run.id),
+    );
+  return (
+    '<div class="agent-plan"><h3>Börja här</h3>' +
+    r.agent.priorities
+      .map(({ action, rows }, n) => {
+        const items = rows.map((index) => r.missing[index]).filter(Boolean);
+        return (
+          '<details><summary>' +
+          (n + 1) +
+          '. ' +
+          esc(action) +
+          ' · ' +
+          items.length +
+          ' st</summary>' +
+          table(
+            ['Datum', 'Referens', ''],
+            items.map(([path, day, ref]) => [esc(day), esc(ref), link(path, 'Öppna')]),
+          ) +
+          '</details>'
+        );
+      })
+      .join('') +
+    '<small>AI-prioritering · ' +
+    r.agent.trace.length +
+    ' verktygsanrop · Bokföringen är oförändrad av granskningen.</small></div>'
+  );
+}
+actions.reviewPeriod = async (id) => {
+  const w = S.w;
+  const agent = await edge('period-agent', { id });
+  if (S.w !== w) return;
+  const report = findRow('analyses', id);
+  if (report) report.result.agent = agent;
+  render();
+};
 function periodReport(run) {
   const r = run.result;
   const posted = r.done.filter((x) => x.id && x.kind !== 'voucher');
@@ -30,6 +72,7 @@ function periodReport(run) {
       (pending.length
         ? '<p>' + pending.length + ' fakturor registrerade i väntan på betalning enligt kontantmetoden.</p>'
         : '') +
+      agentSummary(run) +
       '<h3>Det här återstår</h3>' +
       table(
         ['Datum', 'Referens', 'Orsak', ''],
@@ -98,6 +141,7 @@ function periodAutomation() {
         (sync
           ? '<p>Stripe synkroniseras före bokföring.</p>'
           : '<p>Körningen använder redan importerade uppgifter. Testtransaktioner bokförs inte.</p>') +
+        '<p>Om något återstår får AI-ekonomen antal och kategorier för att prioritera nästa steg.</p>' +
         row(
           btn('runPeriod', 'Starta kontering', from + '/' + to, 'primary'),
           link('bank', 'Importera kontoutdrag'),
@@ -135,6 +179,16 @@ actions.runPeriod = async (range, el) => {
   if (w !== S.w) return;
   await refresh();
   if (w !== S.w) return;
+  const current = findRow('analyses', run.id);
+  if (current?.result?.missing?.length && !current.result.agent && !signal.aborted) {
+    $('#busy strong').textContent = 'Bokföringen är sparad. AI-ekonomen prioriterar avvikelser…';
+    try {
+      current.result.agent = await edge('period-agent', { id: run.id });
+    } catch {
+      /* The report stays available with an independent retry button. */
+    }
+  }
+  if (w !== S.w || signal.aborted) return;
   if (S.page === 'assistant' && period().join('/') === range) go('assistant/' + run.id);
   render();
   if (S.page !== 'assistant') notify('Periodkörningen är klar. Rapporten finns hos AI-ekonomen.');

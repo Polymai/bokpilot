@@ -713,3 +713,6 @@ div.invoice-preview > p {
 .run-stats span { font-size:14px; }
 .run-done { margin-top:16px; overflow-wrap:anywhere; }
 .run-done summary { padding:8px 0; font-weight:600; cursor:pointer; }
+.agent-plan { padding:16px; border:1px solid #cde2df; border-radius:12px; margin:16px 0; overflow-wrap:anywhere; }
+.agent-plan summary { font-weight:600; color:var(--primary); cursor:pointer; padding:10px 0; }
+.agent-plan small { display:block; margin-top:10px; }
