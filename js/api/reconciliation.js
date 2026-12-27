@@ -6,16 +6,45 @@ function normalizeDay(raw) {
   if (new Date(d).toISOString().slice(0, 10) !== d) throw Error('Datumet är ogiltigt.');
   return d;
 }
+function bankColumns(headers) {
+  const keys = headers.map((v) =>
+    String(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s_"-]+/g, ''),
+  );
+  const find = (...patterns) => {
+    for (const re of patterns) {
+      const i = keys.findIndex((key) => re.test(key));
+      if (i !== -1) return String(i);
+    }
+    return '';
+  };
+  const debit = find(/^(uttag|debet|debit)/, /debet/);
+  const credit = find(/^(insattning|kredit|credit)/, /kredit/);
+  const amount = find(/^(belopp|amount)(sek|\(sek\))?$/) || (debit && credit ? '' : find(/belopp|amount/));
+  return {
+    day: find(
+      /^(bokford|bokfortdatum|bokforddatum|bokforingsdatum|bokforingsdag|bokningsdatum|bookingdate)$/,
+      /^(datum|date)$/,
+      /datum|date/,
+    ),
+    reference: find(/^text$/, /text|ref|namn|beskriv|meddelande|forklaring/),
+    amount,
+    debit: amount ? '' : debit,
+    credit: amount ? '' : credit,
+    balance: find(/^bokfortsaldo$/, /saldo|balance/),
+    currency: find(/^(valuta|currency)$/),
+  };
+}
+function isBankHeader(cells) {
+  const cols = bankColumns(cells);
+  return !!(cols.day && (cols.amount || (cols.debit && cols.credit)));
+}
 function csvRows(text) {
   let rows = [],
     line = [],
     value = '',
     quoted = false,
-    header =
-      text
-        .split(/\r?\n/)
-        .find((line) => /datum|date/i.test(line) && /belopp|amount|debet|kredit/i.test(line)) ||
-      text.split(/\r?\n/)[0],
+    lines = text.split(/\r?\n/),
+    header = lines.find((line) => isBankHeader(line.split(/[;,\t]/))) || lines[0],
     sep = header.includes(';') ? ';' : header.includes('\t') ? '\t' : ',';
   for (let i = 0; i < text.length; i++) {
     let c = text[i];

@@ -69,58 +69,52 @@ async function bankText(file) {
 }
 forms.bankFile = async (p) => {
   const f = p.file;
+  if (S.bank) {
+    S.bank = null;
+    render();
+  }
   if (f.size > 8000000) throw Error('Max 8 MB.');
   let pdf = /\.pdf$/i.test(f.name),
     raw = /\.csv$/i.test(f.name)
       ? csvRows(await bankText(f))
       : (await edge('bank-file', { file: await base64(f), pdf })).rows;
   if (raw.length < 2) throw Error('Hittade inga transaktioner.');
-  const header = raw.findIndex(
-    (cells) =>
-      cells.some((x) => /datum|date/i.test(x)) && cells.some((x) => /belopp|amount|debet|kredit/i.test(x)),
-  );
+  const header = raw.findIndex(isBankHeader);
   if (header > 0) raw = raw.slice(header);
   if (raw.length < 2) throw Error('Hittade inga transaktioner.');
-  let headers = raw.shift();
-  S.bank = { name: f.name, raw, headers, pdf };
+  const headers = raw.shift();
+  const { currency, ...cols } = bankColumns(headers);
+  if (currency && raw.some((r) => !/^(SEK)?$/i.test(String(r[currency] ?? '').trim())))
+    throw Error('Kontoutdraget innehåller en annan valuta. Välj ett utdrag i SEK.');
+  S.bank = { name: f.name, raw, headers, pdf, cols };
   render();
 };
 function bankPreview() {
-  let { headers, rows, raw, pdf } = S.bank,
+  const { headers, rows, raw, pdf, cols, name } = S.bank,
     opts = [['', 'Ej vald'], ...headers.map((t, i) => [i, t])],
-    guess = (re) =>
-      Math.max(
-        -1,
-        headers.findIndex((h) => re.test(h)),
-      );
+    split = !pdf && cols.day && cols.reference && cols.debit && cols.credit && !cols.amount,
+    fields = grid(
+      ...[
+        ['day', 'Datum'],
+        ['reference', 'Referens'],
+        ['amount', 'Belopp (gemensam kolumn)'],
+        ['debit', 'Debet (ut från kontot)'],
+        ['credit', 'Kredit (in på kontot)'],
+        ['balance', 'Saldo'],
+      ].map(([k, t]) => select(k, t, opts, cols[k], ['day', 'reference'].includes(k) ? 'required' : '')),
+    );
   return panel(
     'Granska import',
     empty(
       (pdf ? 'PDF-tolkning är osäker. Kontrollera varje rad. ' : '') +
-        raw.length +
-        ' transaktioner · ' +
-        raw[0].join(' / '),
+        raw.length + ' transaktioner · ' + name +
+        (split
+          ? ' · Datum: ' + headers[cols.day] + ' · In: ' + headers[cols.credit] + ' · Ut: ' + headers[cols.debit]
+          : ' · ' + raw[0].join(' / ')),
     ) +
       formBox(
         'mapping',
-        grid(
-          ...[
-            ['day', 'Datum', /datum|date/i],
-            ['reference', 'Referens', /text|ref|namn|beskriv|meddelande|förklaring/i],
-            ['amount', 'Belopp', /belopp|amount/i],
-            ['debit', 'Debet', /debet/i],
-            ['credit', 'Kredit', /kredit/i],
-            ['balance', 'Saldo', /saldo|balance/i],
-          ].map(([k, t, re]) =>
-            select(
-              k,
-              t,
-              opts,
-              S.bank.cols?.[k] ?? guess(re),
-              ['day', 'reference'].includes(k) ? 'required' : '',
-            ),
-          ),
-        ),
+        split ? '<details><summary>Visa eller ändra kolumner</summary>' + fields + '</details>' : fields,
         'Kontrollera rader',
       ) +
       (rows
@@ -146,8 +140,10 @@ forms.mapping = async (p) => {
     throw Error('Välj belopp eller separata kolumner för debet och kredit.');
   if (p.amount !== '' && (p.debit !== '' || p.credit !== ''))
     throw Error('Välj enbart belopp eller debet och kredit.');
-  S.bank.cols = p;
-  S.bank.rows = await previewBank(S.bank.raw, p);
+  const bank = S.bank;
+  const rows = await previewBank(bank.raw, p);
+  if (S.bank !== bank) return;
+  Object.assign(bank, { cols: p, rows });
   render();
 };
 actions.approveImport = async () => {
