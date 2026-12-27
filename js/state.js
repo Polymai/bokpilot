@@ -40,6 +40,7 @@ function clearWorkspace() {
   S.month = '';
   S.links = {};
   S.report = [];
+  S.checks = null;
   S.bank = null;
   S.filter = null;
   S.sie = null;

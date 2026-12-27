@@ -46,7 +46,7 @@ function periodReport(run) {
   const matched = r.done.filter((x) => !['stripe', 'document'].includes(x.kind));
   const pending = r.done.filter((x) => !x.id);
   const title =
-    'Körning ' + new Date(run.created_at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
+    'Rapport från körningen ' + new Date(run.created_at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
   return panel(
     title,
     '<p>' +
@@ -54,12 +54,7 @@ function periodReport(run) {
       ' – ' +
       esc(r.end_day) +
       ' · ' +
-      r.stripe +
-      ' Stripe-transaktioner, ' +
-      r.bank +
-      ' bankrader och ' +
-      r.documents +
-      ' underlag att behandla vid start.</p>' +
+      'Vid start · Stripe ' + r.stripe + ' · Bank ' + r.bank + ' · Underlag ' + r.documents + '</p>' +
       '<div class="run-stats">' +
       [
         ['Nya verifikationer', posted.length],
@@ -73,7 +68,7 @@ function periodReport(run) {
         ? '<p>' + pending.length + ' fakturor registrerade i väntan på betalning enligt kontantmetoden.</p>'
         : '') +
       agentSummary(run) +
-      '<h3>Det här återstår</h3>' +
+      '<h3>Det här återstår</h3><small>Vid körningstillfället. Checklistan ovan visar aktuellt läge.</small>' +
       table(
         ['Datum', 'Referens', 'Orsak', ''],
         r.missing.map(([path, day, ref, reason]) => {
@@ -145,7 +140,7 @@ function periodAutomation() {
         (sync
           ? '<p>Stripe synkroniseras före bokföring.</p>'
           : '<p>Körningen använder redan importerade uppgifter. Testtransaktioner bokförs inte.</p>') +
-        '<p>Om något återstår får AI-ekonomen antal och kategorier för att prioritera nästa steg.</p>' +
+        '<p>AI-ekonomen får bara antal och kategorier. Den går igenom öppna grupper och prioriterar upp till tre nästa steg.</p>' +
         row(
           btn('runPeriod', 'Starta kontering', from + '/' + to, 'primary'),
           link('bank', 'Importera kontoutdrag'),
@@ -209,7 +204,7 @@ views.assistant = () => {
     .filter((x) => !x.document_id && x.model !== 'bokpilot-rules-v1')
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return (
-    (book() ? periodAutomation() : '') +
+    (book() ? periodChecklist() + periodAutomation() : '') +
     panel(
       'Vad vill du ha hjälp med?',
       formBox(
@@ -238,19 +233,25 @@ views.assistant = () => {
                 : r.intent === 'vat'
                   ? btn('answerVat', 'Momsrapport · ' + money(r.vat_total), id)
                   : link('reports', 'Öppna rapporter')) +
+            (book() && r.checklist && r.intent === 'controls' ? btn('answerChecks','Visa periodens checklista',id) : '') +
             (r.controls || []).map(([path, label, name]) => row(link(path, label), esc(name))).join(''),
         ),
       )
       .join('')
   );
 };
-actions.answerVat = async (id) => {
+actions.answerVat = (id) => openAnswerPeriod(id,'reports/vat');
+actions.answerChecks = (id) => openAnswerPeriod(id,'assistant');
+async function openAnswerPeriod(id,path) {
+  const w = S.w;
   let { start_day, end_day } = findRow('analyses', id).result;
   S.year = +start_day.slice(0, 4);
   S.month = start_day.slice(5, 7) === end_day.slice(5, 7) ? start_day.slice(5, 7) : '';
   await loadReport();
-  go('reports/vat');
-};
+  if (S.w !== w) return;
+  go(path);
+  window.scrollTo(0,0);
+}
 actions.example = (q) => {
   $('textarea').value = q;
   $('textarea').focus();

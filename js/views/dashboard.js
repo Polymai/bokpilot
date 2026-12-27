@@ -17,7 +17,7 @@ views.dashboard = () => {
       ...openInvoices()
         .filter((x) => x.due < today() && x.day <= period()[1])
         .map((x) => ['invoices/' + x.id, 'Förfallen faktura ' + x.number, x.customer.name, x.due]),
-      ...controls(),
+      ...(book() && Array.isArray(S.checks?.rows) ? [] : controls()),
       ...data('schedules')
         .filter((x) => x.active && x.next_day <= today())
         .map((x) => ['invoices/' + x.invoice_id, 'Skapa återkommande faktura', 'Nytt utkast', x.next_day]),
@@ -37,10 +37,11 @@ views.dashboard = () => {
       ['Moms att redovisa', vat, 'reports/vat'],
       ['Obetalt av kunder', total(unpaid, (x) => x.total - x.paid), 'invoices'],
     ]) +
+    periodChecklist(true) +
     grid(
       panel('Intäkter och kostnader', chart(), badge(S.year)),
       panel(
-        'Att göra',
+        'Övrigt att göra',
         tasks.length
           ? tasks
               .map(
@@ -48,7 +49,7 @@ views.dashboard = () => {
                   `<a class="task" href="#${path}">${icon('CircleCheck')}<span>${esc(t)}<small>${esc(sub)} · ${esc(date)}</small></span>${icon('ChevronRight')}</a>`,
               )
               .join('')
-          : empty('Inget väntar på granskning.'),
+          : empty('Inga fler uppgifter utöver checklistan.'),
         badge(tasks.length),
       ),
     ) +

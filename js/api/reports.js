@@ -1,12 +1,19 @@
 async function loadReport() {
   let [start_day, end_day] = period(),
     w = S.w;
+  const range = start_day + '/' + end_day;
+  const checks = book() ? unwrap(db.rpc('period_checks', { w, start_day, end_day })
+    .abortSignal(AbortSignal.any([S.controller.signal, AbortSignal.timeout(15000)]))).catch(() => null) : null;
   let r = await unwrap(
     db
       .rpc('report', { w, start_day, end_day })
       .abortSignal(AbortSignal.any([S.controller.signal, AbortSignal.timeout(30000)])),
   );
-  if (w === S.w && start_day === period()[0]) S.report = r;
+  const rows = await checks;
+  if (w === S.w && range === period().join('/')) {
+    S.report = r;
+    S.checks = { workspace:w, range, rows };
+  }
 }
 const total = (rows, f) => rows.reduce((s, x) => s + Number(f(x) || 0), 0),
   sumAccounts = (re, field = 'movement') =>
