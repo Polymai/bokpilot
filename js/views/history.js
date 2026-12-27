@@ -80,7 +80,7 @@ function historyPanel() {
       row(done?badge('Redan sparad'):btn('saveHistory','Spara rapport','','primary'),btn('closeHistory','Stäng förhandsgranskning','','quiet'));
   }else{
     for(const [i,h] of saved.entries()){
-      try {body+='<details '+(i===0?'open':'')+'><summary>Avstämning '+esc(h.report.year)+' · sparad '+esc(h.created_at.slice(0,10))+'</summary>'+historyReport(h.report)+'</details>';}
+      try {body+='<details '+(i===0?'open':'')+'><summary>Avstämning '+esc(h.report.year)+' · sparad '+esc(h.created_at.slice(0,10))+'</summary>'+historyReport(h.report)+(h.report.openingDraft ? '<details><summary>Preliminär ingående balans</summary>'+openingEvidence(h.report)+'</details>' : '')+'</details>';}
       catch {body+=empty('Kunde inte visa den sparade rapporten.');}
     }
     const form=formBox('historyZip',

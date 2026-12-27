@@ -1,4 +1,36 @@
+// A year-end comparison is never an opening entry or a source for posting.
+function openingEvidence(report) {
+  const d=report?.openingDraft, a=d?.amounts;
+  if (!book() || d?.version!==1 || d.status!=='preliminary' || d.unit!=='SEK' ||
+      !/^\d{4}$/.test(report.year) || d.asOf!==String(Number(report.year)+1)+'-01-01' ||
+      d.sourceDate!==report.year+'-12-31' || !a) return '';
+  const assets=[['Kundfordringar',a.receivables],['Kassa och bank',a.cash]];
+  const equity=[['Aktiekapital',a.shareCapital],['Årets resultat',a.result],['Skatteskulder',a.taxLiabilities],
+    ['Övriga skulder',a.otherLiabilities],['Upplupna kostnader och förutbetalda intäkter',a.accruals]];
+  const valid=[...assets,...equity].every(([,v])=>Number.isSafeInteger(v) && Math.abs(v)<=1e14) &&
+    report.closing?.cash===a.cash && report.closing?.receivables===a.receivables &&
+    [assets,equity].every(group=>total(group,([,v])=>v)===d.sourceTotal);
+  if (!valid) return empty('Kontrollera underlaget mot balansräkningen. Beloppen kan inte verifieras.');
+  const group=(title,lines)=>'<div><h3>'+title+'</h3>'+[...lines,['Summa',d.sourceTotal]].map(([label,v])=>
+    '<div class="history-line"><span>'+label+'</span><strong>'+money(v)+'</strong></div>').join('')+'</div>';
+  const cash=report.bank?.balance, stripe=report.stripe?.balance;
+  const detail=[cash,stripe].every(Number.isSafeInteger) && Math.round((cash+stripe)/100)*100===a.cash ?
+    '<small>SEB '+money(cash)+' och Stripe '+money(stripe)+' ger '+money(cash+stripe)+'. Årsredovisningen visar hela kronor.</small>':'';
+  return '<div class="history-review" data-opening-evidence><div class="row">'+badge('Preliminärt · ej bokfört')+
+    '<span>Balansräkning '+esc(d.sourceDate)+' · underlag för '+esc(d.asOf)+'</span></div>'+
+    '<div class="history-grid">'+group('Tillgångar',assets)+group('Eget kapital och skulder',equity)+'</div>'+detail+
+    '<div class="history-warn"><strong>Återstår att utreda</strong><small>Vilka fakturor ingår i kundfordringarna? Vad ingår i övriga skulder? Ingen del har antagits vara privata utlägg.</small></div>'+
+    '<small>Beloppen är sammanställda per post i årsredovisningen. De påverkar inte kontosaldon, rapporter eller kontering.</small></div>';
+}
+function periodOpeningEvidence() {
+  if (!book()) return '';
+  const h=storedHistory().find(x=>x.report.openingDraft?.asOf===S.year+'-01-01');
+  if (!h) return '';
+  const content=openingEvidence(h.report);
+  return content ? panel('Underlag för ingående balans '+S.year,content,link('exchange/history','Visa avstämningen','ArrowUpRight')) : '';
+}
 views.periods = () =>
+  periodOpeningEvidence() +
   panel(
     'Räkenskapsår',
     row(
