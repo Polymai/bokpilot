@@ -1,0 +1,125 @@
+function render() {
+  let app = $('#app');
+  route();
+  try {
+    app.innerHTML = !db
+      ? panel('Anslutning saknas', empty('Kontrollera appens konfiguration.'))
+      : !S.session || S.recovery
+        ? authView()
+        : !S.w || !member()
+          ? onboarding()
+          : shell();
+    document.title = 'Bokpilot · ' + ($('h1')?.textContent || 'Bokföring');
+  } catch (e) {
+    app.innerHTML = panel(
+      'Vyn kunde inte visas',
+      row(link('dashboard', 'Översikt'), btn('reload', 'Försök igen')),
+    );
+    throw e;
+  }
+}
+actions.reload = () => location.reload();
+async function bootstrap(session, force = false) {
+  const sameUser = session?.user.id && session.user.id === S.session?.user.id;
+  S.session = session;
+  if (!session) {
+    clearWorkspace();
+    S.companies = [];
+    return render();
+  }
+  if (S.recovery) return render();
+  if (sameUser && !force) {
+    if (S.w && member() && !S.busy) {
+      const w = S.w;
+      await refresh();
+      if (w === S.w && !$('#modal').open && S.page === 'dashboard') render();
+    }
+    return;
+  }
+  clearWorkspace();
+  S.companies = [];
+  $('#app').innerHTML = '<div class="spinner"></div>';
+  const signal = S.controller.signal;
+  try {
+    const ready = await syncProfile(session.user);
+    if (signal.aborted) return;
+    S.profile = ready;
+    if (!ready) return render();
+    let companies = await loadCompanies();
+    if (signal.aborted) return;
+    S.companies = companies;
+    const q = new URLSearchParams(location.search);
+    let id = q.get('company');
+    if (!id)
+      try {
+        id = sessionStorage.getItem(companyPreference());
+      } catch {}
+    await selectCompany(companies.find((x) => x.id === id)?.id || companies[0]?.id);
+    if (S.w && admin() && (q.has('session_id') || (q.has('code') && q.has('state')))) {
+      await run(async () => {
+        await edge(q.has('state') ? 'connect-callback' : 'reconcile-checkout', {
+          session_id: q.get('session_id'),
+          code: q.get('code'),
+          state: q.get('state'),
+        });
+        history.replaceState(null, '', location.pathname + '#settings');
+        await refresh();
+        render();
+        notify('Status uppdaterad');
+      });
+    }
+  } catch (e) {
+    if (signal.aborted) return;
+    $('#app').innerHTML = panel(
+      'Kunde inte öppna Bokpilot',
+      empty(explain(e)) + row(btn('reload', 'Försök igen'), btn('logout', 'Logga ut')),
+    );
+  }
+}
+const waiting = {
+  auth: 'Kontrollerar konto…',
+  assistant: 'Granskar ekonomin…',
+  analyse: 'Tolkar underlaget…',
+  importStripe: 'Hämtar transaktioner…',
+  checkout: 'Öppnar betalning…',
+  portal: 'Öppnar abonnemang…',
+  archive: 'Samlar dokument…',
+  upload: 'Laddar upp…',
+  email: 'Skickar faktura…',
+};
+function dispatch(fn, args, name) {
+  if (fn) run(() => fn(...args), waiting[name] || 'Arbetar…');
+}
+document.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const f = e.target;
+  dispatch(forms[f.dataset.form], [Object.fromEntries(new FormData(f)), f, e.submitter], f.dataset.form);
+});
+document.addEventListener('click', (e) => {
+  if (e.target.closest('nav a')) closeMenu();
+  const el = e.target.closest('[data-do]');
+  if (!el) return;
+  const a = el.dataset.do;
+  if (a === 'abort') return actions.abort();
+  dispatch(actions[a], [el.dataset.id, el], a);
+});
+document.addEventListener('change', (e) => {
+  let a = e.target.dataset.change;
+  if (a) dispatch(changes[a], [e.target], a);
+});
+document.addEventListener('input', (e) => {
+  if (e.target.form) delete e.target.form.dataset.key;
+  const key = e.target.dataset.input || e.target.form?.dataset.form;
+  try {
+    inputs[key]?.(e.target);
+  } catch {}
+});
+window.addEventListener('pageshow', (e) => {
+  if (e.persisted) location.reload();
+});
+if (db) {
+  db.auth.onAuthStateChange((event, session) => {
+    if (event === 'PASSWORD_RECOVERY') S.recovery = true;
+    setTimeout(() => bootstrap(session).catch((e) => notify(explain(e), true)), 0);
+  });
+} else render();

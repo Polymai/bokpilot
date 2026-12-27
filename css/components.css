@@ -1,0 +1,353 @@
+.panel,
+.metrics > a,
+.paper,
+dialog {
+  background: white;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 23px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  box-shadow: 0 2px 6px #112f4003;
+}
+.panel,
+.paper {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.paper {
+  padding: 32px;
+}
+.paper img {
+  max-height: 70px;
+}
+.paper h2 {
+  font-size: 28px;
+}
+.metrics > a {
+  color: var(--ink);
+  position: relative;
+}
+.metrics > a:hover {
+  border-color: var(--green);
+  text-decoration: none;
+}
+.metrics strong {
+  font-size: clamp(18px, 2vw, 30px);
+  letter-spacing: -0.04em;
+  display: block;
+  margin-top: 10px;
+}
+.metrics small {
+  color: var(--muted);
+  padding-right: 21px;
+}
+.metrics svg {
+  position: absolute;
+  right: 18px;
+  top: 20px;
+  color: var(--green);
+}
+.metrics > a:nth-child(3) {
+  background: var(--nav);
+  color: white;
+}
+.metrics > a:nth-child(3) :is(small, svg) {
+  color: #9fe1d4;
+}
+.badge {
+  display: inline-flex;
+  align-items: center;
+  background: var(--mist);
+  color: #006358;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.warn {
+  color: #904921;
+  background: #fff0db;
+}
+.empty {
+  padding: 19px;
+  background: #f6f9f8;
+  border-radius: 9px;
+  font-size: 14px;
+}
+a:not(.task):not(:where(.metrics > a)):has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.task {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 12px 0;
+  border-top: 1px solid var(--border);
+  color: var(--ink);
+  font-size: 14px;
+}
+.task > span {
+  flex: 1;
+}
+.task svg {
+  color: var(--green);
+}
+.task small {
+  margin-top: 4px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.tabs a {
+  padding: 8px 13px;
+  color: var(--muted);
+  font-size: 14px;
+  border-radius: 9px;
+}
+.tabs a.active {
+  background: var(--nav);
+  color: white;
+}
+.scroll {
+  overflow: auto;
+  max-width: 100%;
+}
+.table-wrap {
+  min-width: 0;
+}
+.table-wrap > input {
+  max-width: 300px;
+  margin-bottom: 12px;
+}
+table {
+  border-collapse: collapse;
+  font-size: 13px;
+  width: 100%;
+  text-align: left;
+}
+td,
+th {
+  padding: 12px 10px;
+  border-bottom: 1px solid #e8eded;
+  white-space: nowrap;
+}
+td:first-child {
+  max-width: 310px;
+  white-space: normal;
+}
+th {
+  background: #f5f8f7;
+  padding-block: 4px;
+}
+th button.quiet {
+  color: var(--muted);
+  font-size: 12px;
+}
+td:has(.money),
+table:has(td:nth-child(2) .money) th:nth-child(2),
+table:has(td:nth-child(3) .money) th:nth-child(3),
+table:has(td:nth-child(4) .money) th:nth-child(4),
+table:has(td:nth-child(5) .money) th:nth-child(5),
+table:has(td:nth-child(6) .money) th:nth-child(6),
+table:has(td:nth-child(7) .money) th:nth-child(7) {
+  text-align: right;
+}
+td button {
+  font-size: 13px;
+}
+tbody tr:hover {
+  background: #fcfcf8;
+}
+.money {
+  font-weight: 680;
+}
+.table-wrap > .row {
+  margin-top: 14px;
+}
+fieldset {
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+}
+.entry {
+  grid-template-columns: 2fr 1fr 1fr auto;
+  align-items: end;
+}
+.line > .row label {
+  flex: 1;
+}
+dialog {
+  color: var(--ink);
+  max-height: 90dvh;
+  width: min(700px, 94vw);
+  padding: 26px;
+}
+dialog > .row:first-child {
+  margin-bottom: 20px;
+}
+dialog::backdrop,
+#busy {
+  background: #102b3e80;
+  backdrop-filter: blur(3px);
+}
+#busy {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+}
+#busy .panel {
+  min-width: 230px;
+  text-align: center;
+}
+.spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #c7e9e3;
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+  margin: auto;
+}
+#app > .spinner {
+  margin: 36vh auto;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#notice {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: white;
+  border-radius: 12px;
+  padding: 14px 20px;
+  z-index: 30;
+  width: max-content;
+  max-width: 90vw;
+}
+#notice {
+  pointer-events: none;
+}
+#notice.error {
+  background: #8c322b;
+}
+.problem:not(:empty) {
+  margin: 12px 0;
+  color: #9e3325;
+}
+.chart {
+  display: flex;
+  gap: 3px;
+}
+.chart button {
+  display: grid;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.chart span {
+  height: 180px;
+  display: flex;
+  gap: 2px;
+  align-items: end;
+}
+.chart i {
+  width: 46%;
+  background: var(--green);
+  border-radius: 4px 4px 0 0;
+}
+.chart i + i {
+  background: #df925d;
+}
+.legend {
+  color: var(--green);
+  font-size: 13px;
+}
+.legend b {
+  color: #ae5d28;
+}
+@media (max-width: 720px) {
+  .panel,
+  .metrics > a,
+  .paper,
+  dialog {
+    padding: 16px;
+  }
+  .metrics svg {
+    right: 10px;
+    top: 14px;
+    width: 16px;
+  }
+  .metrics strong {
+    font-size: 17px;
+  }
+  .metrics small {
+    font-size: 12px;
+  }
+  .entry {
+    grid-template-columns: 1fr 1fr;
+  }
+  .entry label:first-child {
+    grid-column: span 2;
+  }
+  .chart {
+    overflow-x: auto;
+  }
+  .chart button {
+    min-width: 24px;
+  }
+  .row {
+    gap: 10px;
+  }
+  .tabs {
+    gap: 4px;
+  }
+}
+@media print {
+  aside,
+  header,
+  button,
+  .tabs,
+  .button,
+  #notice,
+  body:has(dialog[open]) #app {
+    display: none !important;
+  }
+  .app-shell {
+    display: block;
+  }
+  .scroll,
+  dialog[open] {
+    overflow: visible;
+    max-height: none;
+    position: static;
+    width: 100%;
+  }
+  dialog::backdrop {
+    display: none;
+  }
+  .panel {
+    border: 0;
+  }
+  .content {
+    padding: 0;
+  }
+  tbody tr[hidden] {
+    display: table-row !important;
+  }
+}

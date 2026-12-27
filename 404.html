@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="sv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="theme-color" content="#0c353c" />
+    <title>Bokpilot – Bokföring och fakturering</title>
+    <link rel="icon" href="assets/favicon.svg" />
+    <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/theme.css" />
+    <link rel="stylesheet" href="css/layout.css" />
+    <link rel="stylesheet" href="css/components.css" />
+    <script defer src="data/stripeConfig.js"></script>
+    <script defer src="data/supabaseConfig.js"></script>
+    <script defer src="assets/supabase.js"></script>
+    <script defer src="assets/icons.js"></script>
+    <script defer src="js/client.js"></script>
+    <script defer src="js/auth.js"></script>
+    <script defer src="js/state.js"></script>
+    <script defer src="js/router.js"></script>
+    <script defer src="js/api/workspaces.js"></script>
+    <script defer src="js/api/functions.js"></script>
+    <script defer src="js/api/documents.js"></script>
+    <script defer src="js/api/accounting.js"></script>
+    <script defer src="js/api/commerce.js"></script>
+    <script defer src="js/api/reconciliation.js"></script>
+    <script defer src="js/api/reports.js"></script>
+    <script defer src="js/format.js"></script>
+    <script defer src="js/ui/feedback.js"></script>
+    <script defer src="js/ui/table.js"></script>
+    <script defer src="js/ui/charts.js"></script>
+    <script defer src="js/views/auth.js"></script>
+    <script defer src="js/views/settings.js"></script>
+    <script defer src="js/views/dashboard.js"></script>
+    <script defer src="js/views/registers.js"></script>
+    <script defer src="js/views/invoice-editor.js"></script>
+    <script defer src="js/views/invoices.js"></script>
+    <script defer src="js/views/documents.js"></script>
+    <script defer src="js/views/document-review.js"></script>
+    <script defer src="js/views/bank.js"></script>
+    <script defer src="js/views/stripe.js"></script>
+    <script defer src="js/views/accounting.js"></script>
+    <script defer src="js/views/periods.js"></script>
+    <script defer src="js/views/assistant.js"></script>
+    <script defer src="js/views/reports.js"></script>
+    <script defer src="js/views/planning.js"></script>
+    <script defer src="js/views/closing.js"></script>
+    <script defer src="js/views/exchange.js"></script>
+    <script defer src="js/views/payroll.js"></script>
+    <script defer src="js/shell.js"></script>
+    <script defer src="js/main.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <p class="brand-wordmark">Bokpilot</p>
+      <noscript>Aktivera JavaScript för att logga in.</noscript>
+    </div>
+    <dialog id="modal" aria-labelledby="modal-title"></dialog>
+    <div id="notice" role="alert" hidden></div>
+    <div id="busy" hidden role="status" aria-busy="true">
+      <div class="panel">
+        <div class="spinner"></div>
+        <strong></strong><button type="button" data-do="abort">Avbryt</button>
+      </div>
+    </div>
+  </body>
+</html>
