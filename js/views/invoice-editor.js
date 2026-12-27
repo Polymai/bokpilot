@@ -1,5 +1,4 @@
 const invoiceMarks = {
-  carbmind: new URL('../../assets/carbmind.png', document.currentScript.src).href,
   polymai: new URL('../../assets/polymai-mark.svg', document.currentScript.src).href,
 };
 function invoiceLine(x = {}) {
@@ -28,17 +27,15 @@ function invoicePaper(i) {
     title = credit ? 'Kreditfaktura' : quote ? 'Offert' : 'Faktura';
   const branded =
     /^carb\s*mind\s*(ab)?$/i.test(s.name?.trim()) && String(s.org).replace(/\D/g, '') === '5594946203';
-  const logo = s.logo ? (s.logo === company().logo ? S.logo : '') : branded ? invoiceMarks.carbmind : '';
-  const subBrand = branded
-    ? '<b class="bill-brand"><img src="' + esc(invoiceMarks.polymai) + '" alt="">Polymai</b>'
-    : logo
-      ? '<b>' + esc(s.name) + '</b>'
-      : '';
+  const logo = s.logo && s.logo === company().logo ? S.logo : '';
+  const issuer = branded
+    ? '<b class="bill-brand"><img src="' + esc(invoiceMarks.polymai) + '" alt="">Polymai</b><span class="bill-by">by CarbMind AB</span>'
+    : logo ? '<img class="bill-logo" src="'+esc(logo)+'" alt=""><b>'+esc(s.name)+'</b>' : '<strong>'+esc(s.name)+'</strong>';
   const pair = (k, v) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`;
   const sum = (rows, key) => money(sign * total(rows, (l) => l[key]));
   return `<article class="paper bill-sheet">
     <div class="bill-head">
-      <div>${logo ? `<img class="bill-logo" src="${esc(logo)}" alt="${esc(s.name)}">` : '<strong>' + esc(s.name) + '</strong>'}${subBrand}</div>
+      <div>${issuer}</div>
       <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) : 'UTKAST'}</b></div>
     </div>
     <div class="bill-parties">

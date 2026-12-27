@@ -410,7 +410,7 @@ div.invoice-preview > p {
   text-align: right;
 }
 .bill-head:has(.bill-brand) > div:last-child { text-align: left; }
-.bill-head:has(.bill-brand) .bill-logo { margin-left: auto; }
+.bill-by { display:block; font-size:clamp(11px,2.1cqi,15px); color:#495f6b; margin-top:5px; }
 .bill-head .bill-brand { justify-content: flex-end; }
 .bill-head .bill-logo {
   display: block;
@@ -516,17 +516,14 @@ div.invoice-preview > p {
   margin-top: 14px;
 }
 .bill-brand {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 14px;
-  color: #0e2938;
+  display:flex;
+  align-items:center;
+  gap:.35em;
+  font-size:clamp(18px,4.2cqi,29px);
+  letter-spacing:-.03em;
+  color:#0e2938;
 }
-.bill-brand img {
-  width: 20px;
-  height: 20px;
-}
-
+.bill-brand img { width:1.04em; height:1.04em; }
 .bill-sheet .bill-items :is(th, td):first-child {
   text-align: left;
   white-space: normal;
@@ -547,8 +544,7 @@ div.invoice-preview > p {
   }
   @container (max-width: 520px) {
     .bill-head .bill-logo { max-width: 90%; }
-    .bill-head .bill-brand { font-size: 12px; }
-    .bill-brand img { width: 15px; height: 15px; }
+    .bill-head .bill-brand { font-size: 18px; }
     .bill-pay > div:last-child {
       text-align: left;
       border: 0;
@@ -618,6 +614,8 @@ div.invoice-preview > p {
   .bill-sheet .bill-pay {
     margin-top: 60px;
   }
+  .bill-head .bill-brand { font-size: 20pt; }
+  .bill-by { font-size: 10pt; }
   .bill-head .bill-logo { max-width: 112pt; max-height: 30pt; }
   .bill-sheet .bill-head h2 {
     font-size: 26pt;
