@@ -26,7 +26,7 @@ actions.journal = (type) =>
             select(
               'document_id',
               'Underlag',
-              [['', 'Utan bilaga'], ...data('documents').map((x) => [x.id, x.name])],
+              [['', 'Utan bilaga'], ...data('documents').filter(activeDocument).map((x) => [x.id, x.name])],
               '',
               '',
             ),

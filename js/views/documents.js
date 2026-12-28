@@ -49,7 +49,7 @@ function documentsView() {
           ? ['out', 'supplier', 'receipts']
           : Object.keys(categories),
     docs = data('documents')
-      .filter((x) => group.includes(x.category))
+      .filter((x) => group.includes(x.category) && activeDocument(x))
       .sort((a, b) => b.day.localeCompare(a.day));
   const bills = data('bills').filter((x) =>
     S.page === 'in'

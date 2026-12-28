@@ -13,7 +13,9 @@ function draftActions(x) {
     review ? btn('withdrawDraft','Dra tillbaka och redigera',x.id,'','Pencil')
       : link('editor/' + x.id, 'Redigera', 'Pencil', 'button'),
     btn('previewInvoice', 'Förhandsgranska PDF', x.id, '', 'Eye'),
-    !book() || review ? '' : x.kind === 'quote'
+    x.is_test ? btn('deleteTest','Radera testfaktura',x.id,'danger') :
+      x.kind==='invoice' ? btn('markTest','Markera som test',x.id) : '',
+    !book() || review || x.is_test ? '' : x.kind === 'quote'
       ? btn('issue', 'Utfärda offert', x.id, 'primary') : btn('prepareDraft','Gå till granskning',x.id,'primary'),
   );
 }
@@ -128,11 +130,11 @@ function invoiceDetail(x) {
     schedule = data('schedules').find((s) => s.invoice_id === x.id);
   return (
     row(
-      link('invoices', 'Till listan', 'ArrowLeft'),
+      link(x.is_test ? 'invoices/test' : 'invoices', 'Till listan', 'ArrowLeft'),
       badge(statusText(x)),
       draft ? draftActions(x) : '',
       canRestoreInvoice(x) ? btn('restoreInvoice','Återställ till utkast',x.id) : '',
-      x.kind === 'invoice' && write() ? btn('duplicateInvoice','Duplicera',x.id) : '',
+      x.kind === 'invoice' && !x.is_test && write() ? btn('duplicateInvoice','Duplicera',x.id) : '',
       x.kind === 'invoice' && ['issued','paid','partial'].includes(x.status) && book()
         ? btn('correctInvoice','Korrigera faktura',x.id,'','Pencil') : '',
       x.kind === 'quote' && write() ? btn('convert', 'Skapa faktura', x.id) : '',
@@ -151,6 +153,7 @@ function invoiceDetail(x) {
         : '',
     ) +
     (draft && x.original_id ? row(link('invoices/'+x.original_id,'Visa makulerat original')) : '') +
+    (x.is_test ? '<p>Enbart för test. Fakturan får inget nummer, kan inte skickas och påverkar inte bokföringen.</p>' : '') +
     (draft && x.ready_to_issue ? deliveryOptions(x) : '') +
     (draft ? '' : `<div class="row invoice-actions" data-print-title="${esc(invoiceFilename(copy))}" role="group" aria-label="Dokumentåtgärder">
       ${btn('issuedPreview', 'Förhandsgranska PDF', x.id, '', 'Eye')}
@@ -185,6 +188,8 @@ views.invoices = () => {
   if (correction) return correctionDetail(correction);
   const filter = S.param || 'all',
     rows = data('invoices')
+      .filter(i => filter === 'test' ? i.is_test : filter === 'voided' ? i.status === 'voided' :
+        !i.is_test && i.status !== 'voided')
       .filter((i) =>
         filter === 'open'
           ? openInvoices().includes(i)
@@ -198,11 +203,11 @@ views.invoices = () => {
   return (
     tabs(
       'invoices',
-      { all: 'Alla', open: 'Kundreskontra', quote: 'Offerter', repeat: 'Återkommande' },
+      { all: 'Aktuella', open: 'Kundreskontra', quote: 'Offerter', repeat: 'Återkommande', test: 'Testfakturor', voided: 'Makulerade' },
       filter,
     ) +
     panel(
-      'Försäljning',
+      filter==='test' ? 'Testfakturor' : filter==='voided' ? 'Makulerade fakturor' : 'Försäljning',
       table(
         ['Dokument', 'Kund', 'Datum', 'Förfaller', 'Status', 'Totalt', 'Kvar'],
         rows.map((i) => [
@@ -226,6 +231,26 @@ views.invoices = () => {
     )
   );
 };
+function confirmTestAction(id, remove) {
+  const x=findRow('invoices',id), w=S.w;
+  if (!write() || x?.kind!=='invoice' || x.status!=='draft' || x.number || !!x.is_test!==remove)
+    throw Error('Öppna utkastet igen.');
+  const summary=x.customer.name+' · '+money(x.total)+'. ';
+  confirmAction(remove ? 'Radera testfaktura?' : 'Markera som test?', summary+(remove ?
+    'Testutkastet tas bort permanent.' : 'Utkastet flyttas till Testfakturor. Det kan inte längre utfärdas eller skickas.'), async () => {
+    if (w!==S.w || S.param!==id) throw Error('Öppna utkastet igen.');
+    await finance('draft',{id,revision:x.revision,stage:remove?'delete-test':'test'});
+    if (w!==S.w) return;
+    await refresh();
+    if (w!==S.w || S.param!==id) return;
+    $('#modal').close();
+    if (remove) go('invoices/test');
+    else render();
+    notify(remove?'Testfakturan är raderad.':'Markerad som test.');
+  });
+}
+actions.markTest = id => confirmTestAction(id,false);
+actions.deleteTest = id => confirmTestAction(id,true);
 async function moveDraft(id,stage) {
   const x=findRow('invoices',id), w=S.w;
   if (!write() || !x || x.status!=='draft' || x.kind!=='invoice') throw Error('Öppna utkastet igen.');
@@ -325,7 +350,7 @@ forms.pay = (p, f) => {
   let [type, id] = f.dataset.id.split('/');
   return commit('pay', { ...p, id, type, amount: ore(p.amount) }, requestId(f));
 };
-const invoiceFilename = (x) => documentName(x) + '-' + String(x.number || 'UTKAST').replace(/[^\w.-]/g, '_') + (x.textRevision ? '-R' + x.textRevision : '');
+const invoiceFilename = (x) => documentName(x) + '-' + String(x.number || (x.is_test ? 'TEST' : 'UTKAST')).replace(/[^\w.-]/g, '_') + (x.textRevision ? '-R' + x.textRevision : '');
 const documentName = (x) => ({ invoice: 'Faktura', quote: 'Offert', credit: 'Kreditfaktura' })[x.kind];
 actions.previewInvoice = async (id, el) => {
   if (el.form && !el.form.reportValidity()) return;
@@ -333,8 +358,8 @@ actions.previewInvoice = async (id, el) => {
   if (!source || (source.status && source.status !== 'draft')) throw Error('Välj ett utkast.');
   showInvoicePdf(await draftPdf(source), { ...source, seller: company(), customer: findRow('contacts', source.customer_id), number: null });
 };
-async function draftPdf({kind,day,due,service_day,memo,customer_id,lines,total}) {
-  const result=await edge('invoice-preview',{draft:{kind,day,due,service_day,memo,customer_id,lines,total}});
+async function draftPdf({kind,is_test,day,due,service_day,memo,customer_id,lines,total}) {
+  const result=await edge('invoice-preview',{draft:{kind,is_test,day,due,service_day,memo,customer_id,lines,total}});
   const blob=pdfBlob(result.pdf);
   if (await blob.slice(0,5).text()!=='%PDF-') throw Error('Förhandsgranskningen misslyckades.');
   return blob;
@@ -348,7 +373,7 @@ function showInvoicePdf(blob, copy) {
     : `<div class="invoice-preview"><p>Webbläsaren kan inte visa PDF direkt. Ladda ner filen för att se sidindelningen.</p>
         ${invoicePaper(copy)}</div>`;
   dialog('Förhandsgranska PDF',
-    `<div class="row spread"><strong>${draft ? 'UTKAST · Ej utfärdat' : esc(name)}</strong>
+    `<div class="row spread"><strong>${copy.is_test ? 'TEST · Ej för betalning' : draft ? 'UTKAST · Ej utfärdat' : esc(name)}</strong>
       <a class="button" href="${url}" download="${esc(name)}">${icon('Download')}${draft ? 'Ladda ner utkast' : 'Ladda ner PDF'}</a></div>
       ${preview}`);
   const modal = $('#modal');

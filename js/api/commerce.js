@@ -18,7 +18,9 @@ function outstandingAt(end) {
     .map((i) => ({ ...i, paid: paid.get(i.id) || 0 }))
     .filter((i) => i.total > i.paid);
 }
+const activeDocument = (d) => !d.invoice_id || findRow('invoices',d.invoice_id)?.status!=='voided';
 const statusText = (x) =>
+  x.is_test ? 'Testfaktura' :
   x.status === 'voided' ? 'Makulerad' : x.status === 'draft'
     ? (x.ready_to_issue ? 'Klar att skickas' : 'Utkast')
     : x.status === 'credited'

@@ -36,7 +36,7 @@ function invoicePaper(i) {
   return `<article class="paper bill-sheet">
     <div class="bill-head">
       <div>${issuer}</div>
-      <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) + (i.textRevision ? ' · Texträttelse ' + esc(i.textRevision) + ' · ' + esc(i.correctedDay) : '') : 'UTKAST'}</b></div>
+      <div><h2>${title}</h2><b>${i.number ? 'Nr ' + esc(i.number) + (i.textRevision ? ' · Texträttelse ' + esc(i.textRevision) + ' · ' + esc(i.correctedDay) : '') : i.is_test ? 'TEST · EJ FÖR BETALNING' : 'UTKAST'}</b></div>
     </div>
     <div class="bill-parties">
       <div><small>Mottagare</small><strong>${esc(c?.name || 'Välj kund')}</strong>${esc(c?.address)}${c?.org ? '<br>Org.nr ' + esc(c.org) : ''}</div>
@@ -61,8 +61,8 @@ function invoicePaper(i) {
     </div>
     ${i.memo ? '<div class="bill-memo"><small>Villkor och meddelande</small>' + esc(i.memo) + '</div>' : ''}
     <div class="bill-pay">
-      <div><small>Betalning till</small><strong>${esc(s.pay_to || '–')}</strong><small>Referens</small><b>${esc(i.number || 'Tilldelas vid utfärdande')}</b></div>
-      <div><small>${credit ? 'Krediteras' : quote ? 'Offertbelopp' : i.number ? 'Att betala' : 'Utkast · ej för betalning'}</small><strong>${money(sign * i.total)}</strong><b>${quote ? 'Giltig till' : credit ? 'Datum' : 'Förfallodatum'} ${esc(i.due)}</b></div>
+      <div><small>Betalning till</small><strong>${esc(s.pay_to || '–')}</strong><small>Referens</small><b>${esc(i.is_test ? '–' : i.number || 'Tilldelas vid utfärdande')}</b></div>
+      <div><small>${credit ? 'Krediteras' : quote ? 'Offertbelopp' : i.number ? 'Att betala' : i.is_test ? 'Test · ej för betalning' : 'Utkast · ej för betalning'}</small><strong>${money(sign * i.total)}</strong><b>${quote ? 'Giltig till' : credit ? 'Datum' : 'Förfallodatum'} ${esc(i.due)}</b></div>
     </div>
     <div class="bill-foot"><div><b>${esc(s.name)}</b><br>${esc(s.address)}</div><div>Org.nr ${esc(s.org)}<br>Momsnr ${esc(s.vat_id)}</div></div>
   </article>`;
@@ -81,11 +81,12 @@ views.editor = () => {
       select(
         'kind',
         'Dokument',
-        [
+        i.is_test ? [['test','Testfaktura']] : [
           ['invoice', 'Faktura'],
           ['quote', 'Offert'],
+          ...(!i.id ? [['test','Testfaktura']] : []),
         ],
-        i.kind,
+        i.is_test ? 'test' : i.kind,
       ),
       select(
         'customer_id',
@@ -106,7 +107,7 @@ views.editor = () => {
     row(
       submit('Spara utkast'),
       btn('previewInvoice', 'Förhandsgranska PDF', '', '', 'Eye'),
-      book() ? '<button type="submit" value="prepare">Gå till granskning</button>' : '',
+      book() && !i.is_test ? '<button type="submit" value="prepare">Gå till granskning</button>' : '',
     );
   return grid(
     panel(
@@ -132,7 +133,8 @@ function readInvoice(f) {
     service_day,
     id: f.dataset.id || null,
     revision: f.dataset.revision || null,
-    kind,
+    kind: kind==='test' ? 'invoice' : kind,
+    is_test: kind==='test',
     customer_id,
     day,
     due,
@@ -143,6 +145,8 @@ function readInvoice(f) {
 }
 inputs.editor = () => {
   let x = readInvoice($('[data-form=editor]'));
+  const prepare = $('[data-form=editor] [value=prepare]');
+  if (prepare) prepare.hidden=x.is_test;
   $('#preview').innerHTML = invoicePaper({
     ...x,
     customer: findRow('contacts', x.customer_id),
@@ -175,7 +179,7 @@ actions.remove = (_, el) => {
 forms.editor = async (_, f, button) => {
   let x = readInvoice(f);
   const w = S.w, review = button?.value === 'prepare';
-  x.prepare = review && x.kind === 'invoice';
+  x.prepare = review && !x.is_test && x.kind === 'invoice';
   const r = await finance('draft', x, requestId(f));
   if (S.w !== w) return;
   await refresh();
