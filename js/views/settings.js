@@ -73,11 +73,78 @@ function invoiceSeries(c) {
     '<p>Dokumentets år läggs till automatiskt. Offerter har en egen serie med prefixet OFF.</p>'
   );
 }
+const yearProfileFields = [
+  ['legal_form','Företagsform',[['ab','Aktiebolag'],['sole','Enskild firma'],['hb','Handelsbolag'],
+    ['kb','Kommanditbolag'],['association','Ekonomisk förening'],['other','Annan företagsform']]],
+  ...[['vat_registration','Momsregistrerad'],['employer_registration','Registrerad som arbetsgivare']]
+    .map(([key,title])=>[key,title,[['yes','Ja'],['no','Nej'],['changed','Ändrat under året']]]),
+  ['reporting_framework','Redovisningsregelverk',[['k2','K2'],['k3','K3'],['other','Annat regelverk']]],
+];
+function profileYear() {
+  return data('years').find(y=>y.workspace_id===S.w && y.year===S.year);
+}
+// Only describe the date coverage of loaded rule records. It is not a compliance check.
+function missingRuleSets(year) {
+  const covers=(kind,from,to)=>data('rules').some(r=>r.kind===kind && r.valid_from<=from && r.valid_to>=to);
+  return [!covers('BAS',String(year),String(year)) && 'BAS-kontoplan',
+    !covers('SE',year+'-01-01',year+'-12-31') && 'svenskt regelunderlag'].filter(Boolean);
+}
+function yearProfilePanel() {
+  const y=profileYear();
+  if (!y) return panel('Företagsprofil',empty('Räkenskapsåret saknas. Kontrollera Perioder.')+link('periods','Till Perioder'));
+  const line=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
+  const labels=yearProfileFields.map(([key,label,options])=>[label,options.find(([k])=>k===y[key])?.[1]]);
+  const count=labels.filter(([,v])=>v).length;
+  const opening=data('openings').some(o=>o.year===y.year);
+  const years=[y.year];
+  if (!y.closed && y.year===Number(today().slice(0,4))) years.push(y.year+1);
+  const warnings=years.map(year=>{
+    const missing=missingRuleSets(year);
+    return missing.length ? '<p class="profile-warning"><strong>'+year+'</strong> · Saknar '+esc(missing.join(' och '))+
+      ' för hela året. Vissa åtgärder kan stoppas.</p>' : '';
+  }).join('');
+  return '<div class="year-profile">'+panel('Företagsprofil · '+y.year,
+    '<dl>'+labels.map(([label,value])=>line(label,value||'Ej angivet')).join('')+'</dl>'+
+    '<div class="row">'+badge(count+' av '+labels.length+' uppgifter angivna')+
+      (y.closed ? badge('Stängt år') : '')+
+      link('periods',opening ? 'Visa ingående balans' : 'Ingående balans ej registrerad')+
+      badge(data('accounts').length+' konton i kontoplanen')+'</div>'+
+    warnings,
+    admin() && !y.closed ? btn('yearProfile',count===labels.length?'Ändra profil':'Fyll i profil',y.id,'','Pencil') : ''
+  )+'</div>';
+}
+actions.yearProfile = id => {
+  const y=profileYear();
+  if (!admin() || !y || y.closed || id!==y.id) throw Error('Öppna ett redigerbart räkenskapsår.');
+  const fields=yearProfileFields.map(([key,label,options])=>
+    select(key,label,[['','Ej angivet'],...options],y[key]||'',''));
+  dialog('Företagsprofil · '+y.year,formBox('yearProfile',
+    '<strong>'+esc(company().name)+' · '+esc(company().org)+'</strong>'+
+    grid(fields[0],fields[3])+grid(fields[1],fields[2])+
+    '<small>Uppgifterna gäller bara det valda året. Lämna det du är osäker på tomt. Profilen ändrar inga bokningar, momsberäkningar eller löner.</small>',
+    'Spara profil',y.id));
+  const f=$('#modal form');
+  f.dataset.revision=String(y.profile_revision);
+  f.dataset.company=S.w;
+};
+forms.yearProfile = async (p,f) => {
+  const y=profileYear(),w=S.w;
+  if (!admin() || !y || y.closed || f.dataset.company!==w || y.id!==f.dataset.id)
+    throw Error('Öppna profilen igen för valt företag och år.');
+  await finance('year-profile',{...p,year:y.year,profile_revision:Number(f.dataset.revision)},requestId(f));
+  if (S.w!==w) return;
+  await refresh();
+  if (S.w!==w || S.year!==y.year || !f.isConnected) return;
+  $('#modal').close();
+  render();
+  notify('Företagsprofilen för '+y.year+' är sparad.');
+};
 views.settings = () => {
   const c = company(),
     plan = data('plans').find((x) => x.slug === 'standard' && x.active),
     account = data('entitlements')[0];
   return (
+    yearProfilePanel() +
     (admin()
       ? '<div class="row spread mail-entry"><div><strong>E-post för fakturor</strong><p>Välj avsändare för fakturor, offerter och påminnelser.</p></div>'+
         btn('mailSettings','E-postinställningar','','','Mail')+'</div>'+grid(

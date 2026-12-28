@@ -1,26 +1,84 @@
-const navItems = [
-  ['dashboard', 'Översikt', 'LayoutDashboard'],
-  ['assistant', 'AI-ekonom', 'Sparkles'],
-  ['invoices', 'Fakturering', 'ReceiptText'],
-  ['registers', 'Register', 'Users'],
-  ['in', 'Pengar in', 'ArrowDownLeft'],
-  ['out', 'Pengar ut', 'ArrowUpRight'],
-  ['bank', 'Bank', 'Landmark'],
-  ['stripe', 'Stripe', 'CreditCard'],
-  ['accounting', 'Bokföring', 'BookOpen'],
-  ['periods', 'Perioder', 'CalendarDays'],
-  ['reports', 'Rapporter', 'ChartNoAxesCombined'],
-  ['planning', 'Budget & prognos', 'Telescope'],
-  ['closing', 'Bokslut', 'ClipboardCheck'],
-  ['payroll', 'Löner', 'Banknote'],
-  ['documents', 'Dokumentarkiv', 'FolderOpen'],
-  ['exchange', 'Import & export', 'ArrowLeftRight'],
-  ['settings', 'Inställningar', 'Settings'],
+const navSections = [
+  [
+    ['dashboard', 'Översikt', 'LayoutDashboard'],
+    ['assistant', 'AI-ekonom', 'Sparkles'],
+    ['tasks', 'Att göra', 'CircleCheck'],
+  ],
+  [
+    ['sales', 'Försäljning', 'ArrowDownLeft', [
+      ['invoices', 'Fakturor & offerter'],
+      ['in', 'Försäljning & avräkningar'],
+      ['stripe', 'Stripe'],
+      ['registers/customer', 'Kunder'],
+      ['registers/product', 'Artiklar'],
+    ]],
+    ['purchases', 'Inköp & utlägg', 'ArrowUpRight', [
+      ['out', 'Kvitton & fakturor'],
+      ['registers/supplier', 'Leverantörer'],
+    ]],
+    ['bank', 'Bank', 'Landmark'],
+    ['payroll', 'Personal', 'Users'],
+  ],
+  [
+    ['tax', 'Moms & skatt', 'ReceiptText', [
+      ['reports/vat', 'Momsrapport'],
+      ['reports/tax', 'Skattekonto'],
+    ]],
+    ['reports', 'Rapporter', 'ChartNoAxesCombined', [
+      ['reports/result', 'Resultat'],
+      ['reports/balance', 'Balans'],
+      ['planning', 'Budget & prognos'],
+    ]],
+    ['closing', 'Bokslut', 'ClipboardCheck'],
+  ],
+  [
+    ['settings', 'Mitt företag', 'Settings'],
+    ['advanced', 'Avancerat', 'BookOpen', [
+      ['accounting', 'Bokföring'],
+      ['periods', 'Perioder'],
+      ['reports/ledger', 'Huvudbok'],
+      ['reports/journal', 'Grundbok'],
+      ['documents', 'Dokumentarkiv'],
+      ['exchange', 'Import & export'],
+    ]],
+  ],
 ];
+function currentNavPath() {
+  if (S.page === 'editor') return 'invoices';
+  if (S.page === 'review') {
+    const category = findRow('documents', S.param)?.category;
+    if (['in', 'sales'].includes(category)) return 'in';
+    if (['out', 'supplier', 'receipts'].includes(category)) return 'out';
+    return 'documents';
+  }
+  if (S.page === 'registers') return 'registers/' + (Object.hasOwn(contactTypes, S.param) ? S.param : 'customer');
+  if (S.page === 'reports') return 'reports/' + (Object.hasOwn(reportTypes, S.param) ? S.param : 'result');
+  return S.page;
+}
+function navigation() {
+  const active = currentNavPath();
+  const count = taskCount();
+  let title = '';
+  const item = ([path, label, glyph, children]) => {
+    if (path === 'payroll' && !payroll()) return '';
+    const text = (glyph ? icon(glyph) : '') + esc(label);
+    if (children) {
+      const current = children.some(([id]) => id === active);
+      return '<details name="menu-section"' + (current ? ' open class="current"' : '') + '><summary>' +
+        text + icon('ChevronRight') + '</summary>' + children.map(item).join('') + '</details>';
+    }
+    if (path === active) title = label;
+    const counter = path === 'tasks' && count
+      ? '<span class="task-count" title="Öppna kontrollposter och övriga uppgifter">' + count + '</span>' : '';
+    return '<a href="#' + path + '"' + (path === active ? ' class="active" aria-current="page"' : '') + '>' +
+      text + counter + '</a>';
+  };
+  const html = navSections.map(section => section.map(item).join('')).join('<hr>');
+  return { html, title: ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
+    payroll: 'Personal & löner' })[S.page] || title };
+}
 function shell() {
-  const title =
-    navItems.find((x) => x[0] === S.page)?.[1] ||
-    { editor: 'Fakturabyggare', review: 'Granska underlag' }[S.page];
+  const { html, title } = navigation();
   return `<div class="app-shell"><div class="backdrop" data-do="menu"></div><aside id="drawer"><div class="row spread">${wordmark}${btn('menu', 'Stäng', '', 'mobile quiet', 'X')}</div>
  ${select(
    'workspace',
@@ -29,7 +87,7 @@ function shell() {
    S.w,
    'data-change="company"',
  )}
- <nav aria-label="Huvudmeny">${navItems.map(([id, text, ic], i) => (id === 'payroll' && !payroll() ? '' : (i === 2 || i === 8 || i === 14 ? '<hr>' : '') + link(id, text, ic, S.page === id || (S.page === 'editor' && id === 'invoices') ? 'active' : ''))).join('')}</nav>
+ <nav aria-label="Huvudmeny">${html}</nav>
  ${btn('logout', 'Logga ut', '', 'quiet', 'LogOut')}</aside>
  <div class="workspace"><header><button type="button" class="mobile" data-do="menu" aria-label="Meny" aria-expanded="false" aria-controls="drawer">${icon('Menu')}</button>
  <strong>${esc(company().name)}</strong>

@@ -176,7 +176,7 @@ function reviewBody(ordinary) {
                     '. Kontrollera vem som betalade och bekräfta ditt val.</p>'
                   : '') +
                 (mismatch
-                  ? '<p>Förslaget stämmer inte med valt flöde för pengar in eller ut. Kontrollera originalet och välj rätt kontering i en ny verifikation.</p>'
+                  ? '<p>Förslaget stämmer inte med vald typ av underlag. Kontrollera originalet och välj rätt kontering i en ny verifikation.</p>'
                   : '') +
                 (book() && (mismatch || inflow)
                   ? btn('documentJournal', 'Granska avräkning eller annan kontering', x.id)

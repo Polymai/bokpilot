@@ -62,13 +62,17 @@ function checkLine(item, index) {
     esc([day, checkLabels[state], amount].filter(Boolean).join(' · ')) +
     '</small></div><div class="row">' + action + '</div></li>';
 }
+function currentPeriodChecks() {
+  const c = S.checks;
+  return book() && c?.workspace === S.w && c.range === period().join('/') && Array.isArray(c.rows)
+    ? c.rows : null;
+}
 function periodChecklist(compact = false) {
   if (!book()) return '';
-  const c = S.checks;
+  const items = currentPeriodChecks();
   const refresh = btn('refreshChecks','Uppdatera','','quiet');
-  if (!c || c.workspace !== S.w || c.range !== period().join('/') || !Array.isArray(c.rows))
+  if (!items)
     return panel('Periodens checklista', empty('Kontrollerna kunde inte hämtas. Försök igen.'), refresh);
-  const items = c.rows;
   const open = items.filter(x => x.state !== 'ok');
   const metrics = [
     ['Bankrader att matcha', open.filter(x => x.flow === 'bank').length, 'bank'],
@@ -77,32 +81,51 @@ function periodChecklist(compact = false) {
     ['Utlägg att ersätta', open.filter(x => x.state === 'reimburse').length, 'private'],
   ];
   const stats = '<div class="check-stats">' + metrics.map(([label,count,key]) =>
-    '<a href="#assistant/' + key + '"><strong>' + count + '</strong>' + label + '</a>').join('') + '</div>';
+    '<a href="#tasks/' + key + '"><strong>' + count + '</strong>' + label + '</a>').join('') + '</div>';
   if (compact) return panel('Periodens checklista',stats +
     '<small>' + (items.some(x=>x.flow==='bank') ? 'Status för registrerade poster. ' : 'Kontoutdrag saknas för perioden. ') +
-    'Kontroller med öppna poster ' + new Set(open.map(x=>x.flow)).size + ' av ' + checkFlows.flatMap(x=>x[1]).length + '.</small>', link('assistant','Visa checklistan','ArrowUpRight'));
+    (open.length === 1 ? '1 öppen post totalt.' : open.length + ' öppna poster totalt.') + '</small>', link('tasks','Visa checklistan','ArrowUpRight'));
   const index = {};
   for (const [k,t] of Object.entries({doc:'documents',stripe:'stripe_rows',stripeInvoice:'stripe_invoices',bank:'bank_rows',voucher:'vouchers'}))
     index[k] = new Map(data(t).map(x=>[x.id,x]));
   index.bill = new Map(data('bills').map(x=>[x.document_id,x]));
   index.ai = new Map(data('analyses').filter(x=>x.document_id).map(x=>[x.document_id,x.result]));
+  const taskView = S.page === 'tasks';
+  const openKeys = new Set(open.map(x => x.flow));
   const section = ([key,title,path,hint]) => {
     const all = items.filter(x=>x.flow===key);
     const pending = all.filter(x=>x.state!=='ok'), complete = all.filter(x=>x.state==='ok');
     const status = !all.length ? 'empty' : pending.length ? 'open' : 'done';
     const line = !all.length ? 'Inga poster' : pending.length ? pending.length + ' av ' + all.length + ' kvar' : all.length + ' av ' + all.length + (all.length === 1 ? ' klar' : ' klara');
-    const expand = S.param===key || (S.param==='documents' && pending.some(x=>x.kind==='doc' && ['unposted','no_analysis','settlement'].includes(x.state)));
+    const expand = (taskView && !S.param && openKeys.size === 1 && pending.length) || S.param===key || (S.param==='documents' && pending.some(x=>x.kind==='doc' && ['unposted','no_analysis','settlement'].includes(x.state)));
     const counts = new Map();
     for(const x of pending) counts.set(x.state,(counts.get(x.state)||0)+1);
     const listing = (rows) => '<ul>' + rows.map(x=>checkLine(x,index)).join('') + '</ul>';
     return '<details data-flow="' + key + '" class="check-flow is-' + status + '"' + (expand?' open':'') + '>' +
       '<summary><span aria-hidden="true">' + (status==='done'?'✓':status==='empty'?'–':'') + '</span><b>' + title +
       '</b><small>' + line + '</small>' + icon('ChevronRight') + '</summary>' +
-      '<div class="check-info"><p>' + hint + '</p>' + link(path, key==='bank'?'Till bank och import':'Öppna ' + (path==='in'?'Pengar in':path==='out'?'Pengar ut':path.startsWith('stripe')?'Stripe':path==='bank'?'Bank':'Bokföring')) +
+      '<div class="check-info"><p>' + hint + '</p>' + link(path, key==='bank'?'Till bank och import':'Öppna ' + (path==='in'?'Försäljning':path==='out'?'Inköp & utlägg':path.startsWith('stripe')?'Stripe':path==='bank'?'Bank':'Bokföring')) +
       (pending.length ? '<p><b>' + [...counts].map(([k,n])=>n + ' · ' + checkLabels[k]).join(' &nbsp; ') + '</b></p>' + listing(pending) : '') +
       (complete.length ? '<details><summary>Visa klara (' + complete.length + ')</summary>' + listing(complete) + '</details>' : '') +
       '</div></details>';
   };
+  if (taskView) {
+    const flows = checkFlows.flatMap(([, rows]) => rows);
+    const active = flows.filter(([key]) => openKeys.has(key));
+    const other = flows.filter(([key]) => !openKeys.has(key));
+    const showOther = other.some(([key]) => key === S.param);
+    const remaining = open.length === 1 ? '1 öppen post' : open.length + ' öppna poster';
+    const emptyState = items.length
+      ? 'Inga öppna poster bland periodens registrerade underlag och transaktioner.'
+      : 'Det finns inga poster att kontrollera för vald period.';
+    return panel('Periodens checklista', (active.length
+      ? '<div class="open-tasks">' + active.map(section).join('') + '</div>'
+      : empty(emptyState)) +
+      (other.length ? '<details class="other-checks"' + (showOther ? ' open' : '') +
+        '><summary>Övriga kontroller (' + other.length + ')</summary>' + other.map(section).join('') + '</details>' : '') +
+      row(link('assistant/period','Till konteringen','ArrowUpRight','button quiet'), historySummary(), refresh),
+      badge(remaining));
+  }
   return panel('Periodens checklista',stats + '<div class="row">' +
     btn('toPeriod','Till konteringen','','quiet','ArrowDownLeft') + historySummary() +
     '<small>Öppna en rad för att se vad som återstår. Du startar konteringen själv.</small></div><div class="check-columns">' +

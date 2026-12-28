@@ -204,7 +204,7 @@ views.assistant = () => {
     .filter((x) => !x.document_id && x.model !== 'bokpilot-rules-v1')
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return (
-    (book() ? periodChecklist() + periodAutomation() : '') +
+    (book() ? (S.param === 'period' ? periodAutomation() + periodChecklist() : periodChecklist() + periodAutomation()) : '') +
     panel(
       'Vad vill du ha hjälp med?',
       formBox(

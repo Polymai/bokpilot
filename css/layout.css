@@ -166,6 +166,7 @@ nav {
   gap: 3px;
 }
 aside a,
+aside summary,
 aside .quiet {
   color: #d6e3e7;
   display: flex;
@@ -177,6 +178,7 @@ aside .quiet {
   font-weight: 600;
 }
 aside a:hover,
+aside summary:hover,
 aside .quiet:hover {
   background: #ffffff0c;
   color: white;
@@ -188,6 +190,43 @@ aside a.active {
 }
 aside a.active svg {
   color: #7fe3c8;
+}
+#drawer nav :is(a, summary) {
+  display: flex;
+  gap: 11px;
+  min-height: 38px;
+}
+#drawer summary {
+  list-style: none;
+  cursor: pointer;
+}
+#drawer summary::-webkit-details-marker { display: none; }
+#drawer summary svg:last-child {
+  width: 15px;
+  height: 15px;
+  margin-left: auto;
+  color: #a7bcc3;
+}
+#drawer details[open] summary svg:last-child { transform: rotate(90deg); }
+#drawer .current summary { color: #8de1ce; }
+#drawer details a {
+  margin-left: 29px;
+  font-size: 13px;
+  font-weight: 500;
+  min-height: 34px;
+  padding: 7px 10px;
+}
+.task-count {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 20px;
+  color: #0c373b;
+  background: #8de1ce;
+  font-size: 12px;
+  font-weight: 750;
+}
+@media (max-width: 900px) {
+  #drawer nav :is(a, summary) { min-height: 44px; }
 }
 aside > .quiet {
   margin-top: auto;
@@ -235,7 +274,8 @@ header select {
     padding: 21px 16px;
     gap: 14px;
   }
-  aside a {
+  aside a,
+  aside summary {
     padding: 8px 12px;
   }
   nav {

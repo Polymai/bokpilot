@@ -77,7 +77,7 @@ function documentsView() {
                 ? '<input type="hidden" name="category" value="sales">'
                 : select('category', 'Vad gäller underlagen?', [
                     ['', 'Välj för alla filer i uppladdningen'],
-                    ...(S.page === 'documents' ? [['sales', 'Pengar in · försäljning eller avräkning']] : []),
+                    ...(S.page === 'documents' ? [['sales', 'Försäljning eller avräkning']] : []),
                     ...expenseKinds,
                   ])) +
                 grid(
