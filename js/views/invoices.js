@@ -71,6 +71,49 @@ function voidedInvoice(x) {
       (next ? row(link('invoices/'+next.id,next.number ? 'Öppna faktura '+next.number : 'Öppna utkast','ArrowRight','button primary')) : '')) +
     panel('Historik',correctionHistory(x,textHistory(x.id)));
 }
+const deliveryTime = date => new Date(date).toLocaleString('sv-SE',{timeZone:'Europe/Stockholm'});
+function deliverySummary(s) {
+  return '<div class="delivery-summary">'+row(badge(s.status),'<small>'+esc(deliveryTime(s.receipt?.respondedAt||s.created_at))+'</small>')+
+    '<div>'+esc(s.recipient)+'</div>'+btn('deliveryReceipt','Visa utskickskvitto',s.id,'quiet','Mail')+'</div>';
+}
+function currentDelivery(id) {
+  const d=findRow('deliveries',id);
+  if (!d || d.workspace_id!==S.w || d.invoice_id!==S.param) throw Error('Öppna fakturan igen.');
+  return d;
+}
+actions.deliveryReceipt = id => {
+  const d=currentDelivery(id), r=d.receipt, x=findRow('invoices',d.invoice_id);
+  const field=(k,v)=>v ? '<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>' : '';
+  const time=r?.respondedAt||d.created_at;
+  const accepted=d.status==='Skickad';
+  const attachment=r?.path && r.filename ? '<div class="mail-file">'+row('<strong>'+esc(r.filename)+'</strong>',
+    btn('receiptPdf','Hämta bilaga',id,'','Download'))+
+    '<small>'+esc(r.bytes)+' byte · Kopian kontrolleras mot utskickets kontrollsumma.</small></div>' : '';
+  const info=!r && d.status==='Misslyckad' ? 'Utskicket misslyckades. Ingen separat bilaga finns på kvittot.' :
+    !r ? 'För det här utskicket finns bara historik. Serverns exakta svar och en separat kopia av mejlbilagan saknas.' :
+    accepted ? 'E-postservern accepterade mejlet. Det bekräftar inte att det nått inkorgen eller öppnats.' :
+    d.status==='Delvis skickad' ? 'Servern bekräftade bara vissa adresser. Kontrollera mottagarna innan du skickar något igen.' :
+    d.status==='Misslyckad' ? 'Utskicket misslyckades.' : 'Utskicket har inte kunnat bekräftas. Kontrollera innan du skickar igen.';
+  dialog('Utskickskvitto','<section class="delivery-receipt">'+
+    row('<strong>'+esc(documentName(x)+' '+x.number)+'</strong>',badge(d.status))+
+    '<dl>'+field(r?.respondedAt?'Serversvar':'Påbörjat',deliveryTime(time)+' · svensk tid')+
+    field('Från',r?.from)+field('Till',r?.to||d.recipient)+field('Kopia',r?.cc?.join(', '))+
+    field('Dold kopia',r?.bcc)+field('Ämne',r?.subject)+
+    (accepted?'':field('Accepterade',r?.accepted?.join(', ')))+field('Nekade',r?.rejected?.join(', '))+
+    '</dl>'+attachment+'<p>'+esc(info)+'</p>'+
+    (r?.response||r?.messageId ? '<details><summary>Tekniskt kvitto</summary><dl>'+
+      field('SMTP-svar',r.response)+field('Meddelande-ID',r.messageId)+field('SHA-256',r.sha256)+'</dl></details>' : '')+
+    '</section>');
+};
+actions.receiptPdf = async id => {
+  const d=currentDelivery(id),r=d.receipt,w=S.w;
+  if (!r?.path?.startsWith(w+'/mail/'+d.invoice_id+'/') || !/^[a-f0-9-]{36}$/.test(r.path.split('/').slice(3).join('/')))
+    throw Error('Kopian av bilagan saknas.');
+  const blob=await unwrap(db.storage.from(bucket).download(r.path));
+  if (blob.size!==r.bytes || await hashBytes(await blob.arrayBuffer())!==r.sha256 || await blob.slice(0,5).text()!=='%PDF-')
+    throw Error('Bilagan stämmer inte med utskickskvittot.');
+  if (w===S.w && S.param===d.invoice_id) downloadInvoice(blob,r.filename.replace(/\.pdf$/i,''));
+};
 function invoiceDetail(x) {
   if (x.status==='voided') return voidedInvoice(x);
   const history = textHistory(x.id), copy = invoiceCopy(x,history), draft = x.status === 'draft',
@@ -118,7 +161,8 @@ function invoiceDetail(x) {
             .join('') +
           data('deliveries')
             .filter((s) => s.invoice_id === x.id)
-            .map((s) => `<p>${esc(s.recipient)} · ${esc(s.status)} · ${s.created_at.slice(0, 10)}</p>`)
+            .sort((a,b)=>b.created_at.localeCompare(a.created_at))
+            .map(deliverySummary)
             .join('') +
           correctionHistory(x,history) +
           (schedule?.active ? '<p>Nästa utkast ' + schedule.next_day + '</p>' : ''),
@@ -347,10 +391,10 @@ const numberTag='[fakturanummer]';
 actions.composeDraft = async id => {
   const x=findRow('invoices',id), w=S.w;
   if (!checkIssue(x)) return;
-  const {from}=await edge('invoice-sender');
-  if (S.w===w && S.param===id) composeInvoice({...x,number:numberTag,paid:0,seller:company()},'email',from);
+  const {from,copySelf}=await edge('invoice-sender');
+  if (S.w===w && S.param===id) composeInvoice({...x,number:numberTag,paid:0,seller:company()},'email',from,copySelf);
 };
-function composeInvoice(i, kind, from) {
+function composeInvoice(i, kind, from, copySelf=false) {
   const preparing=i.status==='draft';
   const name = documentName(i), remind = kind === 'remind';
   const subject = (remind ? 'Påminnelse · ' : '') + name + ' ' + i.number + ' från ' + i.seller.name;
@@ -366,6 +410,7 @@ function composeInvoice(i, kind, from) {
   dialog(preparing ? 'Förbered e-post' : label,formBox('sendInvoice',
     (preparing ? '<p data-issue-note>Fakturan är fortfarande ett utkast. När du utfärdar den ersätts [fakturanummer] med det nya numret och uppgifterna låses.</p>' : '') +
     '<div class="mail-from"><span>Från</span><strong>' + esc(from || 'Avsändare saknas för företaget') + '</strong></div>' +
+    (copySelf?'<small>En dold kopia går till avsändaradressen om den inte redan finns bland mottagarna.</small>':'')+
     field('to','Till',i.customer.email || '','email','required maxlength="254" autocomplete="off"') +
     '<small>Adressen gäller bara detta mejl. Kundregistret ändras inte.</small>' +
     field('cc','Kopia (valfritt)','','email','multiple placeholder="Separera flera adresser med komma"') +
@@ -379,6 +424,7 @@ function composeInvoice(i, kind, from) {
   if (preparing) form.dataset.draftRevision=String(i.revision);
   form.dataset.kind=kind;
   form.dataset.from=from||'';
+  form.dataset.copySelf=String(copySelf);
   form.dataset.revision=String(i.textRevision||0);
   form.dataset.workspace=S.w;
   form.elements.to.focus();
@@ -386,8 +432,8 @@ function composeInvoice(i, kind, from) {
 for (const kind of ['email','remind']) {
   actions[kind] = async id => {
     const w=S.w, current=invoiceCopy(findRow('invoices',id));
-    const {from}=await edge('invoice-sender');
-    if (w===S.w && S.param===id) composeInvoice(current,kind,from);
+    const {from,copySelf}=await edge('invoice-sender');
+    if (w===S.w && S.param===id) composeInvoice(current,kind,from,copySelf);
   };
 }
 actions.copyMail = async (_,el) => {
@@ -430,9 +476,9 @@ forms.sendInvoice = async (message,f) => {
       throw Error('Ange en giltig mottagare och högst fem unika kopiemottagare.');
     if (!message.subject.trim() || !message.text.trim() || /[\x00-\x1f\x7f]/.test(message.subject) || /\x00/.test(message.text))
       throw Error('Kontrollera ämne och meddelande.');
-    const w=S.w, {from}=await edge('invoice-sender');
+    const w=S.w, {from,copySelf}=await edge('invoice-sender');
     if (w!==S.w || !f.isConnected || !$('#modal').open) return;
-    if (from!==f.dataset.from) throw Error('Avsändaren har ändrats. Öppna mejlet på nytt.');
+    if (from!==f.dataset.from || String(!!copySelf)!==f.dataset.copySelf) throw Error('E-postinställningarna har ändrats. Öppna mejlet på nytt.');
     const issued=await finalizeDraft(x,'email',f);
     if (!issued || !f.isConnected || !$('#modal').open) return;
     for (const key of ['subject','text']) {
@@ -450,7 +496,13 @@ forms.sendInvoice = async (message,f) => {
     $('button[type=submit]',f).textContent='Skicka faktura';
     $('#modal-title').textContent='Skicka faktura';
   }
-  const {sent}=await edge('send-email',{id,kind,textRevision,message,from:f.dataset.from},requestId(f));
+  const {sent}=await edge('send-email',{id,kind,textRevision,message,from:f.dataset.from,
+    copySelf:f.dataset.copySelf==='true'},requestId(f)).catch(async error=>{
+    if (S.w===f.dataset.workspace) {
+      try { await refresh(); if (S.w===f.dataset.workspace) render(); } catch { /* keep the original delivery error */ }
+    }
+    throw error;
+  });
   if (!sent) throw Error('Utskicket kunde inte bekräftas. Kontrollera historiken.');
   if (S.w!==f.dataset.workspace) return;
   try {

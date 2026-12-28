@@ -219,7 +219,10 @@ function showMailbox({providers,current}) {
     field('name','Avsändarnamn',current?.name||company().name,'text','required maxlength="100"')+
     field('address','E-postadress',current?.address||'','email','required maxlength="254" autocomplete="off"')+
     '<label><span data-pass-label>Lösenord</span><input type="password" name="password" maxlength="1024" autocomplete="new-password"></label>'+
-    '<small data-mail-hint></small><div data-mail-result role="status"></div>'+
+    '<small data-mail-hint></small>'+
+    '<label class="mail-file"><input type="checkbox" name="copySelf" '+(current?.copySelf?'checked':'')+'> Skicka alltid en dold kopia till avsändaradressen'+
+    '<small>Gäller nya fakturor, påminnelser, kreditfakturor och offerter som skickas via e-post.</small></label>'+
+    '<div data-mail-result role="status"></div>'+
     '<div class="row spread"><button type="submit" value="test">Testa anslutning</button>'+
     '<button type="submit" class="primary" value="save">Testa och spara</button></div>'+
     (current ? btn('removeMailbox','Koppla från kontot',S.w,'quiet') : '');
@@ -250,7 +253,7 @@ forms.mailSettings=async (p,f,button)=>{
   if (!admin() || S.w!==f.dataset.id) throw Error('Öppna inställningarna igen.');
   const save=button?.value==='save';
   $('[data-mail-result]',f).textContent='';
-  const result=await edge(save?'mail-save':'mail-test',p);
+  const result=await edge(save?'mail-save':'mail-test',{...p,copySelf:f.elements.copySelf.checked});
   if (!f.isConnected || S.w!==f.dataset.id || !$('#modal').open) return;
   if (save) {
     f.elements.password.value='';

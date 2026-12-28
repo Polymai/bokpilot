@@ -818,3 +818,16 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
  dialog:has([data-form="mailSettings"]){padding:16px;}
  form[data-form="mailSettings"] button,.mail-entry button {width:100%;}
 }
+.delivery-summary {display:grid;gap:6px;justify-items:start;overflow-wrap:anywhere;padding-block:12px;border-top:1px solid var(--line,#d9e3e5);}
+.delivery-receipt {display:grid;gap:16px;overflow-wrap:anywhere;}
+.delivery-receipt dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 24px;margin:0;}
+.delivery-receipt dt,.delivery-summary small {color:var(--muted,#526976);}
+.delivery-receipt dd,.delivery-receipt p {margin:0;}
+.delivery-receipt summary {cursor:pointer;font-weight:600;}
+.delivery-receipt details dl {margin-top:12px;font-size:13px;}
+.delivery-receipt .mail-file small,form[data-form="mailSettings"] .mail-file small {display:block;margin-top:6px;font-weight:400;}
+@media(max-width:540px){
+  .delivery-receipt dl {grid-template-columns:minmax(0,1fr);gap:3px;}
+  .delivery-receipt dt {font-size:13px;}
+  .delivery-receipt dd {margin-bottom:6px;}
+}
