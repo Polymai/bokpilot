@@ -69,7 +69,7 @@ function invoicePaper(i) {
 }
 views.editor = () => {
   const i = S.form || findRow('invoices', S.param) || {};
-  if (i.status && i.status !== 'draft') return invoiceDetail(i);
+  if (i.ready_to_issue || (i.status && i.status !== 'draft')) return invoiceDetail(i);
   const customers = data('contacts').filter((x) => x.kind === 'customer' && !x.archived);
   if (!customers.length)
     return panel(
@@ -106,7 +106,7 @@ views.editor = () => {
     row(
       submit('Spara utkast'),
       btn('previewInvoice', 'Förhandsgranska PDF', '', '', 'Eye'),
-      book() ? '<button type="submit" value="issue">Granska och utfärda</button>' : '',
+      book() ? '<button type="submit" value="prepare">Gå till granskning</button>' : '',
     );
   return grid(
     panel(
@@ -174,11 +174,15 @@ actions.remove = (_, el) => {
 };
 forms.editor = async (_, f, button) => {
   let x = readInvoice(f);
-  let r = await finance('draft', x, requestId(f));
+  const w = S.w, review = button?.value === 'prepare';
+  x.prepare = review && x.kind === 'invoice';
+  const r = await finance('draft', x, requestId(f));
+  if (S.w !== w) return;
   await refresh();
+  if (S.w !== w) return;
   S.form = null;
   history.pushState(null, '', '#invoices/' + r.id);
   render();
   window.scrollTo(0, 0);
-  if (button?.value === 'issue') actions.issue(r.id);
+  if (review && x.kind === 'quote') actions.issue(r.id);
 };

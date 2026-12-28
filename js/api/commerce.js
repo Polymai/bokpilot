@@ -20,7 +20,7 @@ function outstandingAt(end) {
 }
 const statusText = (x) =>
   x.status === 'draft'
-    ? 'Utkast'
+    ? (x.ready_to_issue ? 'Klar att skickas' : 'Utkast')
     : x.status === 'credited'
       ? 'Krediterad'
       : x.status === 'paid'
