@@ -45,6 +45,7 @@ function clearWorkspace() {
   S.filter = null;
   S.sie = null;
   S.historyPreview = null;
+  S.partnerImport = null;
   S.tableRows = [];
   $('#modal').close();
   if ($('#busy')) document.body.append($('#busy'));

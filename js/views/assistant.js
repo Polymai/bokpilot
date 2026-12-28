@@ -131,7 +131,7 @@ function periodAutomation() {
         ' – ' +
         to +
         '</p>' +
-        '<p>Bokpilot bokför entydiga Stripe-betalningar, avgifter och styrkta inköp direkt. Bankrader matchas mot underlag och utbetalningar. Oklara poster lämnas öppna.</p>' +
+        '<p>Bokpilot hanterar entydiga Stripe-betalningar, avgifter, styrkta inköp och kontrollerade enskilda självfakturor från Benifex. Bankrader matchas mot underlag och utbetalningar. Oklara poster lämnas öppna.</p>' +
         (bankCount
           ? ''
           : empty(
@@ -145,6 +145,7 @@ function periodAutomation() {
           btn('runPeriod', 'Starta kontering', from + '/' + to, 'primary'),
           link('bank', 'Importera kontoutdrag'),
           link('stripe', 'Öppna Stripe'),
+          link('in', 'Benifex & Epassi'),
         ) +
         (reports.length > 1
           ? '<details class="run-done"><summary>Tidigare körningar för perioden</summary>' +

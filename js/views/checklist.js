@@ -1,8 +1,8 @@
 // The same read-only check runs on the server after posting. Each row has one status per check.
 const checkFlows = [
   ['Försäljning', [
-    ['benifex','Benifex','in','Ladda upp sammanställningen. Välj även specifikationen i Excel för en enskild självfaktura.'],
-    ['epassi','Epassi','in','Ladda upp avräkningen som PDF eller bild. Jämför försäljning, avgifter och nettoutbetalning.'],
+    ['benifex','Benifex','in','Ladda upp sammanställningarna tillsammans med Excel-filerna. Bokpilot kopplar ihop dem via omgångsnumret.'],
+    ['epassi','Epassi','in','Ladda upp rapporten från Epassi som PDF eller bild. Jämför försäljning, avgifter och nettoutbetalning.'],
     ['sales','Övriga försäljningsunderlag','in','Här finns även underlag där plattformen inte går att identifiera. Öppna originalet för att komplettera.'],
   ]],
   ['Stripe', [
@@ -21,7 +21,7 @@ const checkFlows = [
   ]],
 ];
 const checkLabels = {
-  no_analysis:'Tolkning saknas', unposted:'Ej konterat', settlement:'Avräkning att kontrollera',
+  no_analysis:'Tolkning saknas', unposted:'Ej konterat', settlement:'Kontrollera rapporten', missing_source:'Rapport saknas',
   reimburse:'Kvar att ersätta', awaiting:'Väntar på betalning', overdue:'Förfallen',
   partial:'Delvis matchad', dismissed:'Avvisat förslag', unmatched:'Saknar matchning',
   no_charge:'Betalning saknas', ambiguous:'Flera betalningar', no_bank:'Saknar bankmatchning',
@@ -29,6 +29,8 @@ const checkLabels = {
 };
 function checkLine(item, index) {
   const {kind, id, day, state, flow} = item;
+  if (kind === 'source') return '<li><div><strong>'+esc(partnerNames[flow])+' · '+esc(day.slice(0,7))+
+    '</strong><small>Ingen rapport hittad för bevakad månad</small></div>'+link('in','Ladda upp')+'</li>';
   const r = index[kind].get(id);
   if (!r) return empty('Posten har ändrats. Uppdatera kontrollerna.');
   let label, action, amount = '';
@@ -104,7 +106,7 @@ function periodChecklist(compact = false) {
     return '<details data-flow="' + key + '" class="check-flow is-' + status + '"' + (expand?' open':'') + '>' +
       '<summary><span aria-hidden="true">' + (status==='done'?'✓':status==='empty'?'–':'') + '</span><b>' + title +
       '</b><small>' + line + '</small>' + icon('ChevronRight') + '</summary>' +
-      '<div class="check-info"><p>' + hint + '</p>' + link(path, key==='bank'?'Till bank och import':'Öppna ' + (path==='in'?'Försäljning':path==='out'?'Inköp & utlägg':path.startsWith('stripe')?'Stripe':path==='bank'?'Bank':'Bokföring')) +
+      '<div class="check-info"><p>' + hint + '</p>' + link(path, key==='bank'?'Till bank och import':'Öppna ' + (path==='in'?'Benifex & Epassi':path==='out'?'Inköp & utlägg':path.startsWith('stripe')?'Stripe':path==='bank'?'Bank':'Bokföring')) +
       (pending.length ? '<p><b>' + [...counts].map(([k,n])=>n + ' · ' + checkLabels[k]).join(' &nbsp; ') + '</b></p>' + listing(pending) : '') +
       (complete.length ? '<details><summary>Visa klara (' + complete.length + ')</summary>' + listing(complete) + '</details>' : '') +
       '</div></details>';

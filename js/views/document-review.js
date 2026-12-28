@@ -18,7 +18,7 @@ function settlementProposal(x, r) {
         )
       : [];
   return panel(
-    'AI-förslag · Avräkning',
+    'AI-förslag · Försäljning och utbetalning',
     '<div class="bill-pairs">' +
       [
         ['Plattform', r.party],
@@ -179,7 +179,7 @@ function reviewBody(ordinary) {
                   ? '<p>Förslaget stämmer inte med vald typ av underlag. Kontrollera originalet och välj rätt kontering i en ny verifikation.</p>'
                   : '') +
                 (book() && (mismatch || inflow)
-                  ? btn('documentJournal', 'Granska avräkning eller annan kontering', x.id)
+                  ? btn('documentJournal', 'Granska försäljning och avgifter', x.id)
                   : '') +
                 (book() && !mismatch
                   ? formBox(
@@ -263,32 +263,43 @@ forms.review = (p, f) => {
 };
 
 function selfBillingView(doc, r) {
+  const spec = doc.settlement_spec;
+  const lines = spec?.lines || [];
   const box = panel(
     'Självfakturering',
     badge('Sparat · ej registrerat') +
-      '<p>Sammanställningen kan visa avrundade belopp och ditt eget företag som utställare. Välj tillhörande specifikation så hämtar Bokpilot köpare, datum, moms och konto.</p>' +
+      (spec ? '<p>Excel-specifikationen stämmer med sammanställningen. '+(lines.length>1
+        ? 'Kontrollera fakturorna separat. De bokförs inte som en enda kundfordran.'
+        : 'Du kan fortsätta till den manuella periodkörningen.')+'</p>'+
+        table(['Köpare','Faktura','Totalt','Moms'],lines.map(l=>[esc(l.party),esc(l.reference),numberCell(l.total),numberCell(l.tax)]))
+      : '<p>Sammanställningen kan visa avrundade belopp och ditt eget företag som utställare. Välj tillhörande specifikation så hämtar Bokpilot köpare, datum, moms och konto.</p>') +
       '<p>' + esc([r.reference, Number.isFinite(r.total) && r.currency === 'SEK'
         ? money(Math.round(r.total * 100)) : ''].filter(Boolean).join(' · ')) + '</p>' +
-      (book() ? field('spec', 'Benifex-specifikation (.xlsx)', '', 'file',
+      (book() && !spec ? field('spec', 'Benifex-specifikation (.xlsx)', '', 'file',
         'accept=".xlsx" data-change="selfBilling"') +
         '<small>Excel-filen läses bara här och sparas inte. Behåll originalet. Ingen betalning registreras.</small>' +
-        '<div id="spec-result" aria-live="polite"></div>' : '') +
+        '<div id="spec-result" aria-live="polite"></div>' : book() && lines.length===1
+        ? '<div id="spec-result" aria-live="polite"></div>' : '') +
       '<details class="run-done"><summary>Visa AI-bedömning</summary>' +
         [r.reason, r.evidence, r.warning].filter(Boolean).map(t => '<p>' + esc(t) + '</p>').join('') +
-      '</details>' + row(link('in','Ladda upp fler'), link('assistant','Till periodkörningen')) +
+      '</details>' + row(link('in','Benifex & Epassi'), link('assistant/period','Till periodkörningen')) +
       (book() ? btn('ordinaryDocument','Registrera manuellt',doc.id,'quiet') : ''),
   );
-  return row(link('documents', 'Till arkivet', 'ArrowLeft'), badge('Försäljningsunderlag')) +
+  if (book() && lines.length === 1) queueMicrotask(() => {
+    if (S.page==='review' && S.param===doc.id && $('#spec-result') && book())
+      showSpecification(null,lines[0]).catch(e=>notify(explain(e),true));
+  });
+  return row(link('in', 'Till rapporterna', 'ArrowLeft'), badge('Försäljningsunderlag')) +
     grid(box, panel(doc.name, btn('original','Visa original',doc.id)));
 }
 changes.selfBilling = (input) => showSpecification(input.files[0]);
-async function showSpecification(file) {
+async function showSpecification(file, saved) {
   const target = $('#spec-result'), doc = findRow('documents', S.param), w = S.w;
-  const picker = $('#app input[name=spec]').closest('label');
-  picker.hidden = false;
+  const picker = $('#app input[name=spec]')?.closest('label');
+  if (picker) picker.hidden = false;
   target.replaceChildren();
-  if (!book() || doc?.status !== 'pending' || !file) return;
-  const p = await readSelfBilling(file, suggestion(doc.id), company().org);
+  if (!book() || doc?.status !== 'pending' || (!file && !saved)) return;
+  const p = saved ? {...saved,kind:'incoming',currency:'SEK'} : await readSelfBilling(file, suggestion(doc.id), company().org);
   if (!target.isConnected || w !== S.w) return;
   if (selfBillingDuplicate(p)) throw Error('En liknande faktura finns redan. Kontrollera reskontran.');
   const fields = [
@@ -296,12 +307,13 @@ async function showSpecification(file) {
     ['Försäljning · konto ' + p.account, money(p.total - p.tax)],
     ['Moms · ' + p.vat + ' %', money(p.tax)], ['Kundfordran', money(p.total)],
   ];
-  target.innerHTML = '<div class="stack"><strong>' + esc(file.name) + '</strong><div class="bill-pairs">' +
+  target.innerHTML = '<div class="stack"><strong>' + esc(file?.name || 'Fakturauppgifter') + '</strong><div class="bill-pairs">' +
     fields.map(([label, value]) => '<div><span>' + esc(label) + '</span><b>' + esc(value) + '</b></div>').join('') +
     '</div><p>' + (company().method === 'accrual'
       ? 'Vid godkännande bokförs försäljningen som en kundfordran.'
       : 'Vid godkännande sparas fakturan i väntan på betalning.') +
     ' Registrera bara om försäljningen inte redan finns.</p><button class="primary" type="button">Godkänn och registrera faktura</button></div>';
+  if (picker) {
   picker.hidden = true;
   const change = document.createElement('button');
   change.type = 'button';
@@ -314,6 +326,7 @@ async function showSpecification(file) {
   };
   $('.stack', target).append(change);
   notify('Specifikationen stämmer med sammanställningen.');
+  }
   const button = $('button', target);
   button.onclick = () => dispatch(async () => {
     if (!book() || !button.isConnected || S.w !== w || S.param !== doc.id ||

@@ -12,7 +12,7 @@ const proposalTypes = {
   supplier: 'Leverantörsfaktura',
   receipt: 'Företagsbetalt kvitto',
   private: 'Privat utlägg',
-  settlement: 'Avräkning',
+  settlement: 'Försäljningsrapport',
   unknown: 'Okänd typ',
 };
 const suggestion = (id) => data('analyses').find((a) => a.document_id === id)?.result;
@@ -28,7 +28,7 @@ const archiveCategory = (doc, bill) =>
 function pendingDocuments(docs) {
   const waiting = docs.filter((d) => d.status === 'pending' && suggestion(d.id));
   if (!waiting.length) return '';
-  const summaries = waiting.filter((d) => selfBillingSummary(d, suggestion(d.id)));
+  const summaries = waiting.filter((d) => !d.settlement_spec && selfBillingSummary(d, suggestion(d.id)));
   return panel(
     'Sparat i arkivet',
     '<p>' + waiting.length + ' analyserade underlag väntar på behandling. Du kan fortsätta ladda upp fler.</p>' +
@@ -58,37 +58,30 @@ function documentsView() {
         ? ['supplier', 'private'].includes(x.kind)
         : true,
   );
+  const partners = S.page === 'in';
   return (
     (write()
       ? panel(
-          S.page === 'in'
-            ? 'Registrera försäljning'
-            : S.page === 'out'
-              ? 'Kvitton och privata utlägg'
-              : 'Ladda upp underlag',
-          (S.page === 'in'
-            ? '<p>Har du redan sålt något? Ladda upp en kundfaktura eller en avräkning från Stripe, Benifex eller Epassi.</p>'
-            : S.page === 'out'
+          partners ? 'Ladda upp rapporter' : S.page === 'out' ? 'Kvitton och privata utlägg' : 'Ladda upp underlag',
+          partners ? '<p>Se vad ni sålt, vilka avgifter som dragits och hur mycket som kommit in på banken.</p>' + formBox('upload','<input type="hidden" name="category" value="sales">' + partnerDrop(),
+            'Ladda upp och analysera') + partnerReceipt() :
+          (S.page === 'out'
               ? '<p>Fotografera eller ladda upp ett kvitto per fil. Välj vem som betalade. Privata utlägg sparas separat så att du kan följa vad som återstår att ersätta.</p>'
               : '') +
             formBox(
               'upload',
-              (S.page === 'in'
-                ? '<input type="hidden" name="category" value="sales">'
-                : select('category', 'Vad gäller underlagen?', [
+              select('category', 'Vad gäller underlagen?', [
                     ['', 'Välj för alla filer i uppladdningen'],
-                    ...(S.page === 'documents' ? [['sales', 'Försäljning eller avräkning']] : []),
+                    ...(S.page === 'documents' ? [['sales', 'Försäljning eller utbetalningsrapport']] : []),
                     ...expenseKinds,
-                  ])) +
+                  ]) +
                 grid(
                   field(
                     'files',
                     'Välj filer',
                     '',
                     'file',
-                    S.page === 'in' && book()
-                      ? 'accept="image/jpeg,image/png,application/pdf,.xlsx" multiple'
-                      : 'accept="image/jpeg,image/png,application/pdf" multiple',
+                    'accept="image/jpeg,image/png,application/pdf" multiple',
                   ),
                   field(
                     'camera',
@@ -98,15 +91,13 @@ function documentsView() {
                     'accept="image/jpeg,image/png" capture="environment"',
                   ),
                 ) +
-                (S.page === 'in' && book()
-                  ? '<p>Benifex · Välj sammanställningen och Excel-specifikationen tillsammans. Excel-filen läses lokalt och sparas inte.</p>'
-                  : '') +
                 '<p>Varje ny PDF, JPG eller PNG skickas till OpenAI för analys. Uppladdningen bokför ingenting. Granska själv eller starta kontering hos AI-ekonomen. Max 15 MB per fil.</p>',
               'Ladda upp och analysera',
             ),
-          S.page === 'in' ? link('editor', 'Skapa kundfaktura', 'Plus', 'button') : '',
+          partners && book() ? link('assistant/period','Öppna AI-ekonomen','ArrowUpRight') : '',
         )
       : '') +
+    (partners ? partnerSummary(docs) : '') +
     pendingDocuments(docs) +
     panel(
       'Arkiv',
@@ -165,7 +156,7 @@ function documentsView() {
               badge(
                 x.status === 'pending'
                   ? suggestion(x.id)
-                    ? selfBillingSummary(x, suggestion(x.id)) ? 'Specifikation behövs' : 'Analyserat'
+                    ? x.settlement_spec ? 'Specifikation kontrollerad' : selfBillingSummary(x, suggestion(x.id)) ? 'Specifikation behövs' : 'Analyserat'
                     : 'Tolkning saknas'
                   : 'Klar',
               ),
@@ -213,15 +204,17 @@ forms.upload = async (p, f) => {
   const selected = [...f.elements.files.files, ...f.elements.camera.files];
   const specs = selected.filter((file) => /\.xlsx$/i.test(file.name));
   const files = selected.filter((file) => !specs.includes(file));
-  if (specs.length && (!book() || p.category !== 'sales' || specs.length !== 1 || files.length !== 1))
-    throw Error('Välj en sammanställning och en Excel-specifikation tillsammans. Finns underlaget redan? Öppna det i arkivet och välj Excel-filen där.');
-  if (!files.length) throw Error('Välj en fil först.');
+  if (specs.length && (!book() || p.category !== 'sales' || S.page !== 'in'))
+    throw Error('Excel-specifikationer kräver bokföringsbehörighet under Benifex & Epassi.');
+  if (!selected.length) throw Error('Välj en fil först.');
+  const partners = S.page === 'in';
+  if (partners) S.partnerImport=null;
   const w = S.w,
     signal = S.busy.signal,
     seen = new Set(),
     skipped = [];
   let last,
-    failed = 0;
+    failed = 0, duplicates = 0;
   for (const [index, file] of files.entries()) {
     signal.throwIfAborted();
     if (S.w !== w) return;
@@ -236,6 +229,11 @@ forms.upload = async (p, f) => {
     }
     signal.throwIfAborted();
     if (S.w !== w) return;
+    if (last.category || seen.has(last.id)) duplicates++;
+    if (last.category && last.category !== p.category && partners) {
+      skipped.push(file.name+' (finns redan som '+categories[last.category]+')');
+      continue;
+    }
     if (last.category && last.category !== p.category && files.length === 1)
       notify(
         'Filen finns redan som ' + categories[last.category] + '. Kontrollera det befintliga underlaget.',
@@ -255,16 +253,22 @@ forms.upload = async (p, f) => {
   await refresh();
   if (S.w !== w || signal.aborted) return;
   S.filter = null;
+  if (partners) {
+    const matched=await matchWorkbooks(specs,w,signal);
+    if (!matched || S.w!==w || signal.aborted) return;
+    S.partnerImport={workspace:w,title: (seen.size-failed)+' nya analyser · '+duplicates+' redan uppladdade · '+matched.saved+' nya specifikationer',
+      messages:[...matched.notes,...skipped.map(name=>'Kontrollera filen · '+name),
+        ...(failed ? [failed+' underlag saknar tolkning. Öppna dem i arkivet för att försöka igen.'] : [])]};
+    render();
+    if (S.page==='in') {
+      notify(skipped.length || failed ? 'Några filer behöver kontrolleras.' : 'Klart. Inget har bokförts.',!!skipped.length || !!failed);
+      $('.partner-receipt')?.scrollIntoView({block:'nearest'});
+    }
+    return;
+  }
   render();
   if (files.length === 1) {
     const doc = findRow('documents', last.id);
-    if (specs.length && doc?.status === 'pending' && suggestion(doc.id) && selfBillingSummary(doc, suggestion(doc.id))) {
-      history.pushState(null, '', '#review/' + doc.id);
-      render();
-      window.scrollTo(0, 0);
-      return showSpecification(specs[0]);
-    }
-    if (specs.length) throw Error('Excel-filen kunde inte kopplas till en öppen självfaktura. Kontrollera underlaget i arkivet.');
     if (doc?.status === 'approved' || failed || !suggestion(last.id) || doc?.category !== p.category)
       go('review/' + last.id);
     else notify('Underlaget är sparat. Inget har bokförts.');

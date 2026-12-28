@@ -6,16 +6,15 @@ function selfBillingSummary(doc, r) {
     /självfaktur|self.billing/i.test([r?.reason, r?.warning, r?.evidence, doc.name].join(' '));
 }
 function selfBillingIssue(doc, r) {
+  if (doc.settlement_spec) return '';
   if (selfBillingSummary(doc, r)) return 'Komplettera med fakturaspecifikationen i Excel för att kontrollera köpare och exakt moms.';
   if (r?.kind === 'settlement') return 'Stäm av avgifter och nettoutbetalning mot banken.';
   if (r?.kind === 'incoming' && !externalParty(r.party)) return 'Köparens namn saknas på underlaget.';
   return '';
 }
-async function readSelfBilling(file, summary, org) {
+async function readBillingWorkbook(file) {
   if (!file || !/\.xlsx$/i.test(file.name) || !file.size || file.size > 5000000)
     throw Error('Välj en Excel-specifikation (.xlsx) på högst 5 MB.');
-  if (!summary?.reference?.trim() || summary.reference.trim().length < 4 || summary.currency !== 'SEK')
-    throw Error('Sammanställningen behöver en omgångsreferens och valuta SEK.');
   const xl = await import('../../assets/xlsx.mjs');
   const bytes = await file.arrayBuffer();
   if (new DataView(bytes).byteLength < 4 || new DataView(bytes).getUint32(0) !== 0x504b0304)
@@ -33,11 +32,17 @@ async function readSelfBilling(file, summary, org) {
     return i;
   };
   const batch = col('självfakturaomgång');
-  const selected = rows.filter((r) => String(r[batch]).trim() === summary.reference.trim());
+  const batches = [...new Set(rows.map(r => String(r[batch]).trim()).filter(Boolean))];
+  if (!batches.length || rows.some(r => !String(r[batch]).trim() && String(r[col('fakturanummer')]).trim()))
+    throw Error('Specifikationen saknar omgångsnummer på en eller flera rader.');
+  return { batches, read(summary, org) {
+  if (!summary?.reference?.trim() || summary.reference.trim().length < 4 || summary.currency !== 'SEK')
+    throw Error('Sammanställningen behöver en omgångsreferens och valuta SEK.');
+  const selected = rows.filter(r => String(r[batch]).trim() === summary.reference.trim());
   if (!selected.length) throw Error('Omgångsnumret stämmer inte med sammanställningen.');
-  if (selected.length !== 1 || rows.some((r) => !String(r[batch]).trim() && String(r[col('fakturanummer')]).trim()))
-    throw Error('Flera fakturarader kräver separat kontroll. Ingen registrering gjordes.');
-  const line = selected[0], rowIndex = rows.indexOf(line) + 1;
+  const refs = new Set();
+  const lines = selected.map(line => {
+  const rowIndex = rows.indexOf(line) + 1;
   const value = (label) => {
     const i = col(label);
     if (sheet[xl.utils.encode_cell({r: rowIndex, c: i})]?.f) throw Error('Specifikationen innehåller en formel i en fakturauppgift.');
@@ -66,13 +71,26 @@ async function readSelfBilling(file, summary, org) {
     throw Error('Ingen entydig momssats med tillhörande försäljningskonto hittades.');
   const total = numeric('belopp faktura inklusive moms'), net = numeric('belopp faktura exklusive moms');
   const tax = numeric(rates[0]);
+  if (refs.has(partyKey(reference))) throw Error('Flera fakturarader har samma nummer. Kontrollera dubbletter.');
+  refs.add(partyKey(reference));
   if (total <= 0 || total !== net + tax || tax !== Math.round(total * vat / (100 + vat)) ||
-      !Number.isFinite(summary.total) || !Number.isFinite(summary.tax) ||
-      Math.abs(total - Math.round(summary.total * 100)) > 50 || Math.abs(tax - Math.round(summary.tax * 100)) > 50 ||
       numeric('belopp direktbetalning (inkl. moms)') !== 0 || numeric('avgift direktbetalning') !== 0 ||
       numeric('total utbetalning') !== total || summary.fee || summary.netPayout || summary.kind === 'sale')
     throw Error('Belopp, avgifter eller betalning behöver utredas. Ingenting har registrerats.');
-  return { kind:'incoming', currency:'SEK', party, reference, day, due, total, tax, vat, account };
+  return { party, reference, day, due, total, tax, vat, account, buyer:customerOrg, seller:digits(org) };
+  });
+  const sum = key => lines.reduce((n,x) => n+x[key],0);
+  if (!Number.isFinite(summary.total) || !Number.isFinite(summary.tax) ||
+      Math.abs(sum('total') - Math.round(summary.total * 100)) > 50 ||
+      Math.abs(sum('tax') - Math.round(summary.tax * 100)) > 50)
+    throw Error('Specifikationens totalsumma eller moms stämmer inte med rapporten.');
+  return lines;
+  }};
+}
+async function readSelfBilling(file, summary, org) {
+  const lines = (await readBillingWorkbook(file)).read(summary, org);
+  if (lines.length !== 1) throw Error('Flera fakturarader behöver granskas separat. Välj filen under Benifex & Epassi.');
+  return { ...lines[0], kind:'incoming', currency:'SEK' };
 }
 function selfBillingDuplicate(p) {
   return data('bills').some((b) => b.kind === 'incoming' &&
