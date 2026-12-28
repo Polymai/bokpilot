@@ -819,7 +819,9 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
  form[data-form="mailSettings"] button,.mail-entry button {width:100%;}
 }
 .delivery-summary {display:grid;gap:6px;justify-items:start;overflow-wrap:anywhere;padding-block:12px;border-top:1px solid var(--line,#d9e3e5);}
-.delivery-receipt {display:grid;gap:16px;overflow-wrap:anywhere;}
+.delivery-receipt {display:grid;grid-template-columns:minmax(0,1fr);gap:16px;overflow-wrap:anywhere;}
+.receipt-message {border-block:1px solid var(--line,#dbe6e5);padding-block:12px 18px;}
+.delivery-receipt .receipt-message p {white-space:pre-wrap;margin-top:8px;line-height:1.55;}
 .delivery-receipt dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 24px;margin:0;}
 .delivery-receipt dt,.delivery-summary small {color:var(--muted,#526976);}
 .delivery-receipt dd,.delivery-receipt p {margin:0;}

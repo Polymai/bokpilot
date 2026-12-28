@@ -89,8 +89,11 @@ actions.deliveryReceipt = id => {
   const attachment=r?.path && r.filename ? '<div class="mail-file">'+row('<strong>'+esc(r.filename)+'</strong>',
     btn('receiptPdf','Hämta bilaga',id,'','Download'))+
     '<small>'+esc(r.bytes)+' byte · Kopian kontrolleras mot utskickets kontrollsumma.</small></div>' : '';
+  const message=typeof r?.text==='string' ? '<div class="receipt-message">'+
+    row('<strong>Meddelande</strong>',r.eml ? btn('receiptMail','Hämta mejl (.eml)',id,'quiet','Download') : '')+
+    '<p dir="auto">'+esc(r.text)+'</p></div>' : (r ? '<small>Mejltexten sparades inte vid det här utskicket.</small>' : '');
   const info=!r && d.status==='Misslyckad' ? 'Utskicket misslyckades. Ingen separat bilaga finns på kvittot.' :
-    !r ? 'För det här utskicket finns bara historik. Serverns exakta svar och en separat kopia av mejlbilagan saknas.' :
+    !r ? 'För det här utskicket finns bara historik. Mejltexten, serverns exakta svar och en separat kopia av mejlbilagan saknas.' :
     accepted ? 'E-postservern accepterade mejlet. Det bekräftar inte att det nått inkorgen eller öppnats.' :
     d.status==='Delvis skickad' ? 'Servern bekräftade bara vissa adresser. Kontrollera mottagarna innan du skickar något igen.' :
     d.status==='Misslyckad' ? 'Utskicket misslyckades.' : 'Utskicket har inte kunnat bekräftas. Kontrollera innan du skickar igen.';
@@ -100,20 +103,24 @@ actions.deliveryReceipt = id => {
     field('Från',r?.from)+field('Till',r?.to||d.recipient)+field('Kopia',r?.cc?.join(', '))+
     field('Dold kopia',r?.bcc)+field('Ämne',r?.subject)+
     (accepted?'':field('Accepterade',r?.accepted?.join(', ')))+field('Nekade',r?.rejected?.join(', '))+
-    '</dl>'+attachment+'<p>'+esc(info)+'</p>'+
+    '</dl>'+message+attachment+'<p>'+esc(info)+'</p>'+
     (r?.response||r?.messageId ? '<details><summary>Tekniskt kvitto</summary><dl>'+
       field('SMTP-svar',r.response)+field('Meddelande-ID',r.messageId)+field('SHA-256',r.sha256)+'</dl></details>' : '')+
     '</section>');
 };
-actions.receiptPdf = async id => {
-  const d=currentDelivery(id),r=d.receipt,w=S.w;
-  if (!r?.path?.startsWith(w+'/mail/'+d.invoice_id+'/') || !/^[a-f0-9-]{36}$/.test(r.path.split('/').slice(3).join('/')))
-    throw Error('Kopian av bilagan saknas.');
-  const blob=await unwrap(db.storage.from(bucket).download(r.path));
-  if (blob.size!==r.bytes || await hashBytes(await blob.arrayBuffer())!==r.sha256 || await blob.slice(0,5).text()!=='%PDF-')
-    throw Error('Bilagan stämmer inte med utskickskvittot.');
-  if (w===S.w && S.param===d.invoice_id) downloadInvoice(blob,r.filename.replace(/\.pdf$/i,''));
-};
+actions.receiptPdf = id => downloadReceipt(id,false);
+actions.receiptMail = id => downloadReceipt(id,true);
+async function downloadReceipt(id,email) {
+  const d=currentDelivery(id),r=d.receipt,w=S.w,file=email?r?.eml:r;
+  if (!file?.path?.startsWith(w+'/mail/'+d.invoice_id+'/') || !/^[a-f0-9-]{36}$/.test(file.path.split('/').slice(3).join('/')))
+    throw Error('Den sparade kopian saknas.');
+  const blob=await unwrap(db.storage.from(bucket).download(file.path));
+  if (blob.size!==file.bytes || await hashBytes(await blob.arrayBuffer())!==file.sha256 ||
+      (!email && await blob.slice(0,5).text()!=='%PDF-'))
+    throw Error('Filen stämmer inte med utskickskvittot.');
+  if (w===S.w && S.param===d.invoice_id)
+    downloadInvoice(blob,r.filename.replace(/\.pdf$/i,''),email?'.eml':'.pdf');
+}
 function invoiceDetail(x) {
   if (x.status==='voided') return voidedInvoice(x);
   const history = textHistory(x.id), copy = invoiceCopy(x,history), draft = x.status === 'draft',
@@ -378,9 +385,9 @@ actions.originalPdf = async (id) => {
   if (await blob.slice(0, 5).text() !== '%PDF-') throw Error('Dokumentet är inte en giltig PDF.');
   downloadInvoice(blob, invoiceFilename(x) + '-Original');
 };
-function downloadInvoice(blob, name) {
+function downloadInvoice(blob, name, extension='.pdf') {
   const link = document.createElement('a');
-  link.download = name + '.pdf';
+  link.download = name + extension;
   link.href = URL.createObjectURL(blob);
   document.body.append(link);
   link.click();
