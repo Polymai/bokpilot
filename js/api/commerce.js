@@ -14,12 +14,12 @@ function outstandingAt(end) {
   for (let x of data('settlements'))
     if (x.day <= end && x.invoice_id) paid.set(x.invoice_id, (paid.get(x.invoice_id) || 0) + x.amount);
   return invoices
-    .filter((i) => i.kind === 'invoice' && i.status !== 'draft' && i.day <= end && !credits.has(i.id))
+    .filter((i) => i.kind === 'invoice' && !['draft','voided'].includes(i.status) && i.day <= end && !credits.has(i.id))
     .map((i) => ({ ...i, paid: paid.get(i.id) || 0 }))
     .filter((i) => i.total > i.paid);
 }
 const statusText = (x) =>
-  x.status === 'draft'
+  x.status === 'voided' ? 'Makulerad' : x.status === 'draft'
     ? (x.ready_to_issue ? 'Klar att skickas' : 'Utkast')
     : x.status === 'credited'
       ? 'Krediterad'

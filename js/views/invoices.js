@@ -24,7 +24,55 @@ function deliveryOptions(x) {
       btn('issuePdf','Utfärda och ladda ner PDF',x.id,'','Download'))
       : '<p>En användare med bokföringsbehörighet kan utfärda fakturan.</p>'));
 }
+function canRestoreInvoice(i) {
+  return book() && i?.kind==='invoice' && i.status==='issued' && i.number && i.paid===0 && !i.booked && !i.voucher_id &&
+    !data('settlements').some(s=>s.invoice_id===i.id) &&
+    !data('vouchers').some(v=>v.external_key==='invoice:'+i.id) &&
+    !data('documents').some(d=>d.invoice_id===i.id && d.voucher_id) &&
+    !data('deliveries').some(d=>d.invoice_id===i.id && d.status!=='Misslyckad') &&
+    !data('invoices').some(d=>d.original_id===i.id) &&
+    !data('periods').some(p=>p.month===i.day.slice(0,7) && p.locked) &&
+    !data('years').some(y=>y.year===Number(i.day.slice(0,4)) && y.closed);
+}
+actions.restoreInvoice = id => {
+  const x=findRow('invoices',id);
+  if (!canRestoreInvoice(x)) throw Error('Kontrollera fakturans status och uppdatera sidan.');
+  const recurring=data('schedules').some(s=>s.invoice_id===id && s.active);
+  dialog('Återställ till utkast',formBox('restoreInvoice',
+    '<strong>Faktura '+esc(x.number)+' · '+esc(x.customer.name)+' · '+money(x.total)+'</strong>' +
+    '<p>Den nuvarande fakturan markeras som makulerad och sparas i historiken. Du får ett redigerbart utkast med den senaste texten. Ett nytt nummer tilldelas när du utfärdar fakturan igen.</p>' +
+    (recurring ? '<p>Månadsupprepningen stoppas.</p>' : '') +
+    '<p>Ingen kreditfaktura skapas och inget mejl skickas.</p>' +
+    '<label><input type="checkbox" name="not_sent" required> Jag bekräftar att kunden aldrig fått eller haft tillgång till fakturan, inte heller via egen e-post, länk eller utskrift.</label>',
+    'Bekräfta och redigera',id));
+  const f=$('#modal form');
+  f.dataset.workspace=S.w;
+  f.dataset.revision=String(x.revision);
+  f.dataset.textRevision=String(textHistory(id).length);
+};
+forms.restoreInvoice = async ({not_sent},f) => {
+  const id=f.dataset.id, w=S.w;
+  if (not_sent!=='on' || w!==f.dataset.workspace || !canRestoreInvoice(findRow('invoices',id)))
+    throw Error('Kontrollera fakturan och bekräfta att den inte skickats.');
+  const result=await finance('draft',{id,stage:'restore',not_sent:true,revision:Number(f.dataset.revision),
+    text_revision:Number(f.dataset.textRevision)},requestId(f));
+  if (S.w!==w) return;
+  await refresh();
+  if (S.w!==w || !f.isConnected || S.param!==id) return;
+  $('#modal').close();
+  go('editor/'+result.id);
+  notify('Utkastet är sparat. Det gamla fakturanumret finns kvar i historiken.');
+};
+function voidedInvoice(x) {
+  const next=data('invoices').find(d=>d.original_id===x.id);
+  return row(link('invoices','Till listan','ArrowLeft'),badge('Makulerad')) +
+    panel('Faktura '+esc(x.number)+' · '+esc(x.customer.name),
+      '<p>Makulerad vid återställning till utkast. Fakturan ska inte betalas.</p>' +
+      (next ? row(link('invoices/'+next.id,next.number ? 'Öppna faktura '+next.number : 'Öppna utkast','ArrowRight','button primary')) : '')) +
+    panel('Historik',correctionHistory(x,textHistory(x.id)));
+}
 function invoiceDetail(x) {
+  if (x.status==='voided') return voidedInvoice(x);
   const history = textHistory(x.id), copy = invoiceCopy(x,history), draft = x.status === 'draft',
     schedule = data('schedules').find((s) => s.invoice_id === x.id);
   return (
@@ -32,6 +80,7 @@ function invoiceDetail(x) {
       link('invoices', 'Till listan', 'ArrowLeft'),
       badge(statusText(x)),
       draft ? draftActions(x) : '',
+      canRestoreInvoice(x) ? btn('restoreInvoice','Återställ till utkast',x.id) : '',
       x.kind === 'invoice' && write() ? btn('duplicateInvoice','Duplicera',x.id) : '',
       x.kind === 'invoice' && ['issued','paid','partial'].includes(x.status) && book()
         ? btn('correctInvoice','Korrigera faktura',x.id,'','Pencil') : '',
@@ -50,6 +99,7 @@ function invoiceDetail(x) {
         ? btn('repeat', 'Skapa nästa utkast', x.id)
         : '',
     ) +
+    (draft && x.original_id ? row(link('invoices/'+x.original_id,'Visa makulerat original')) : '') +
     (draft && x.ready_to_issue ? deliveryOptions(x) : '') +
     (draft ? '' : `<div class="row invoice-actions" data-print-title="${esc(invoiceFilename(copy))}" role="group" aria-label="Dokumentåtgärder">
       ${btn('issuedPreview', 'Förhandsgranska PDF', x.id, '', 'Eye')}

@@ -78,7 +78,7 @@ function selfBillingDuplicate(p) {
   return data('bills').some((b) => b.kind === 'incoming' &&
     (partyKey(b.reference) === partyKey(p.reference) ||
      (b.day === p.day && b.total === p.total && partyKey(b.party) === partyKey(p.party)))) ||
-    data('invoices').some((i) => i.status !== 'draft' &&
+    data('invoices').some((i) => !['draft','voided'].includes(i.status) &&
       (partyKey(i.number) === partyKey(p.reference) ||
        (i.day === p.day && i.total === p.total && partyKey(i.customer?.name) === partyKey(p.party))));
 }
