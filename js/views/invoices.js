@@ -102,6 +102,7 @@ actions.deliveryReceipt = id => {
     '<dl>'+field(r?.respondedAt?'Serversvar':'Påbörjat',deliveryTime(time)+' · svensk tid')+
     field('Från',r?.from)+field('Till',r?.to||d.recipient)+field('Kopia',r?.cc?.join(', '))+
     field('Dold kopia',r?.bcc)+field('Ämne',r?.subject)+
+    field('one.com',r?.oneSent==='saved'?'Kopia sparad i Skickat':r?.oneSent==='unconfirmed'?'Kopia i Skickat ej bekräftad. Kontrollera webbmejlen innan du gör något mer.':'')+
     (accepted?'':field('Accepterade',r?.accepted?.join(', ')))+field('Nekade',r?.rejected?.join(', '))+
     '</dl>'+message+attachment+'<p>'+esc(info)+'</p>'+
     (r?.response||r?.messageId ? '<details><summary>Tekniskt kvitto</summary><dl>'+
@@ -503,7 +504,7 @@ forms.sendInvoice = async (message,f) => {
     $('button[type=submit]',f).textContent='Skicka faktura';
     $('#modal-title').textContent='Skicka faktura';
   }
-  const {sent}=await edge('send-email',{id,kind,textRevision,message,from:f.dataset.from,
+  const {sent,oneSent}=await edge('send-email',{id,kind,textRevision,message,from:f.dataset.from,
     copySelf:f.dataset.copySelf==='true'},requestId(f)).catch(async error=>{
     if (S.w===f.dataset.workspace) {
       try { await refresh(); if (S.w===f.dataset.workspace) render(); } catch { /* keep the original delivery error */ }
@@ -524,5 +525,7 @@ forms.sendInvoice = async (message,f) => {
   if (S.w!==f.dataset.workspace) return;
   $('#modal').close();
   render();
-  notify('E-postservern tog emot mejlet till ' + message.to + '.');
+  notify('E-postservern tog emot mejlet till ' + message.to + '.' +
+    (oneSent===true?' Kopia sparad i Skickat på one.com.':oneSent===false?
+      ' Kopian i Skickat kunde inte bekräftas. Skicka inte om mejlet.':''),oneSent===false);
 };

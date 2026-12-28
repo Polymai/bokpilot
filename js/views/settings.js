@@ -220,6 +220,8 @@ function showMailbox({providers,current}) {
     field('address','E-postadress',current?.address||'','email','required maxlength="254" autocomplete="off"')+
     '<label><span data-pass-label>Lösenord</span><input type="password" name="password" maxlength="1024" autocomplete="new-password"></label>'+
     '<small data-mail-hint></small>'+
+    '<div class="mail-file" data-imap hidden>Skickade mejl med bilagor sparas automatiskt i Skickat på one.com.'+
+      (current?.provider==='one' ? btn('checkSentFolder','Kontrollera Skickat',S.w,'quiet','Mail') : '')+'</div>'+
     '<label class="mail-file"><input type="checkbox" name="copySelf" '+(current?.copySelf?'checked':'')+'> Skicka alltid en dold kopia till avsändaradressen'+
     '<small>Gäller nya fakturor, påminnelser, kreditfakturor och offerter som skickas via e-post.</small></label>'+
     '<div data-mail-result role="status"></div>'+
@@ -234,6 +236,9 @@ function showMailbox({providers,current}) {
     const google=provider?.id==='gmail', host=$('.mail-host',f);
     if(event?.target===el.provider) el.password.value='';
     host.hidden=!provider;
+    $('[data-imap]',f).hidden=provider?.id!=='one';
+    const test=$('[data-do=checkSentFolder]',f);
+    if(test) test.hidden=!same||!!el.password.value;
     $('span',host).textContent=provider ? provider.host+' · Port '+provider.port+' · TLS' : '';
     $('small',host).textContent=google ? 'Använd ett applösenord från Google. Det kräver tvåstegsverifiering och stöd i kontot.' :
       'Server och kryptering fylls i automatiskt.';
@@ -249,6 +254,16 @@ function showMailbox({providers,current}) {
   $('#modal').addEventListener('close',()=>{el.password.value='';},{once:true});
   update();
 }
+actions.checkSentFolder=async (w,button)=>{
+  if (!admin() || S.w!==w) return;
+  const form=button.form, notice=$('[data-mail-result]',form);
+  notice.textContent='Öppnar Skickat med läsbehörighet…';
+  try {
+    const result=await edge('mail-sent-check');
+    if (form.isConnected && S.w===w && result.readable)
+      notice.textContent='Mappen Skickat på one.com är tillgänglig. Inget mejl skickades eller sparades.';
+  } catch (e) { notice.textContent=''; throw e; }
+};
 forms.mailSettings=async (p,f,button)=>{
   if (!admin() || S.w!==f.dataset.id) throw Error('Öppna inställningarna igen.');
   const save=button?.value==='save';
