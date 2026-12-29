@@ -125,11 +125,11 @@ function periodChecklist(compact = false) {
       : empty(emptyState)) +
       (other.length ? '<details class="other-checks"' + (showOther ? ' open' : '') +
         '><summary>Övriga kontroller (' + other.length + ')</summary>' + other.map(section).join('') + '</details>' : '') +
-      row(link('assistant/period','Till konteringen','ArrowUpRight','button quiet'), historySummary(), refresh),
+      row(link('assistant/period','Till konteringen','ArrowUpRight','button quiet'), refresh),
       badge(remaining));
   }
   return panel('Periodens checklista',stats + '<div class="row">' +
-    btn('toPeriod','Till konteringen','','quiet','ArrowDownLeft') + historySummary() +
+    btn('toPeriod','Till konteringen','','quiet','ArrowDownLeft') +
     '<small>Öppna en rad för att se vad som återstår. Du startar konteringen själv.</small></div><div class="check-columns">' +
     checkFlows.map(([heading,rows])=>'<section><h3>' + heading + '</h3>' + rows.map(section).join('') + '</section>').join('') +
     '</div><small>Bockarna uppdateras från registrerade poster. Samma affär kan ingå i flera kontroller. En tom kategori visar att det saknas poster för den valda perioden.</small>',refresh);

@@ -283,3 +283,53 @@ export function parseOpening(raw,org,startYear) {
   }
   return {year,closing:{year,cash:a.cash,receivables:a.receivables},openingDraft};
 }
+
+// Local extraction. Never pass document text, amounts or company identifiers to the account adviser.
+const openingLabels=[
+  ['cash','Kassa och bank','1',true],['receivables','Kundfordringar','1'],
+  ['shareCapital','Aktiekapital','2'],['result','Årets resultat','2'],
+  ['taxLiabilities','Skatteskulder','2'],['otherLiabilities','Övriga skulder','2',true],
+  ['accruals','Upplupna kostnader och förutbetalda intäkter','2',true],
+  ['suppliers','Leverantörsskulder','2'],['retained','Balanserat resultat','2'],
+  ['otherReceivables','Övriga fordringar','1',true],['prepaid','Förutbetalda kostnader och upplupna intäkter','1',true],
+  ['equipment','Inventarier, verktyg och installationer','1',true],
+  ['stock','Färdiga varor och handelsvaror','1',true],['loans','Skulder till kreditinstitut','2',true],
+];
+export function savedRows(values){
+  return openingLabels.filter(([k])=>Number.isSafeInteger(values[k]) && values[k]!==0)
+    .map(([k,label,side,group])=>({label,side,group:!!group,amount:values[k]*(side==='1'?1:-1)}));
+}
+export async function annualRows(file,organization,startYear){
+  requireValue(file?.size && file.size<=15e6 && /\.pdf$/i.test(file.name),'Välj en PDF på högst 15 MB.');
+  const org=String(organization).replace(/[\s-]/g,'');
+  const raw=await pdfText(new Uint8Array(await file.arrayBuffer()),40);
+  return parseAnnualRows(raw,org,startYear);
+}
+export function parseAnnualRows(raw,org,startYear){
+  const text=raw.replace(/[\s\u200b]+/g,' ').replace(/−/g,'-').trim();
+  const ids=[...text.matchAll(/Org\.?\s*(?:nr|nummer)\.?\s*:?\s*(\d{6})[- ]?(\d{4})\b/gi)];
+  requireValue(/^\d{10}$/.test(org) && ids.length && ids.every(m=>m[1]+m[2]===org),'Kontrollera organisationsnumret i årsredovisningen.');
+  const sections=text.split(/Balansräkning (?:Not )?(?=\d{4}-12-31)/i).slice(1);
+  const end=(startYear-1)+'-12-31';
+  requireValue(sections.length && sections.every(x=>x.startsWith(end+' ')),'Välj en läsbar årsredovisning med bokslut '+end+'.');
+  const unsupported='Beloppen kan inte läsas säkert. Använd en balansräkning i hela kronor med en beloppskolumn eller välj SIE.';
+  const balance=sections.join(' ').split(/(?<=\d) (?:Noter\b|Årsstämmoprotokoll)/i)[0];
+  requireValue(!/\b(?:tkr|ksek|msek|tusental)\b|\d{4}-12-31 \d{4}-12-31/i.test(balance),unsupported);
+  function get(label,required=false){
+    const hits=[...balance.matchAll(new RegExp('(?<!summa)(?:^| )'+label+' (-?(?:\\d{1,3}(?: \\d{3})+|\\d+))(?= [^\\d-]|$)','gi'))];
+    requireValue(hits.length<=1 && (!required||hits.length===1),unsupported);
+    return hits.length?cents(hits[0][1]):0;
+  }
+  const total=get('SUMMA TILLGÅNGAR',true);
+  const vals=Object.fromEntries(openingLabels.map(([k,label])=>[k,get(label)]));
+  const rows=savedRows(vals);
+  requireValue(total>0 && total===get('SUMMA EGET KAPITAL OCH SKULDER',true) &&
+    rows.filter(x=>x.side==='1').reduce((s,x)=>s+x.amount,0)===total &&
+    rows.reduce((s,x)=>s+x.amount,0)===0,unsupported);
+  const income=text.split(/Balansräkning (?:Not )?(?=\d{4}-12-31)/i)[0].split(/Resultaträkning (?:Not )?(?=\d{4}-)/i);
+  if(income.length>1){
+    const results=[...income.at(-1).trim().matchAll(/(?<!skatt på )Årets resultat (-?\d+(?: \d{3})*)(?= [^\d]|$)/gi)];
+    if(results.length)requireValue(cents(results.at(-1)[1])===vals.result,unsupported);
+  }
+  return rows;
+}

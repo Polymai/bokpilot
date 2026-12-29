@@ -74,7 +74,7 @@ function navigation() {
       text + counter + '</a>';
   };
   const html = navSections.map(section => section.map(item).join('')).join('<hr>');
-  return { html, title: ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
+  return { html, title: S.page==='settings' && S.param==='years' ? 'Räkenskapsår' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
     payroll: 'Personal & löner' })[S.page] || title };
 }
 function shell() {
@@ -122,6 +122,8 @@ changes.company = async (el) => {
 };
 changes.year = async (el) => {
   S.year = +el.value;
+  S.openingView = null;
+  S.sie = null;
   await loadReport();
   render();
 };

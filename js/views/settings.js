@@ -98,7 +98,6 @@ function yearProfilePanel() {
   const line=(label,value)=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>';
   const labels=yearProfileFields.map(([key,label,options])=>[label,options.find(([k])=>k===y[key])?.[1]]);
   const count=labels.filter(([,v])=>v).length;
-  const opening=data('openings').some(o=>o.year===y.year);
   const years=[y.year];
   if (!y.closed && y.year===Number(today().slice(0,4))) years.push(y.year+1);
   const warnings=years.map(year=>{
@@ -111,7 +110,7 @@ function yearProfilePanel() {
     '<dl>'+labels.map(([label,value])=>line(label,value||'Ej angivet')).join('')+'</dl>'+
     '<div class="row">'+badge(count+' av '+labels.length+' uppgifter angivna')+
       (y.closed ? badge('Stängt år') : '')+
-      link('periods',opening ? 'Visa ingående balans' : 'Ingående balans ej registrerad')+
+
       badge(data('accounts').length+' konton i kontoplanen')+'</div>'+
     warnings,
     admin() && !y.closed ? btn('yearProfile',count===labels.length?'Ändra profil':'Fyll i profil',y.id,'','Pencil') : ''
@@ -151,13 +150,15 @@ forms.yearProfile = async (p,f) => {
   notify('Företagsprofilen för '+y.year+' är sparad.');
 };
 views.settings = () => {
+  if (S.param==='years') return openingSettings();
   const c = company(),
     plan = data('plans').find((x) => x.slug === 'standard' && x.active),
     account = data('entitlements')[0];
   return (
+    '<a class="year-jump" href="#settings/years">'+icon('BookOpen')+'<span><strong>Räkenskapsår</strong><small>Ingående balanser för '+S.year+'</small></span>'+icon('ChevronRight')+'</a>'+
     yearProfilePanel() +
     (admin()
-      ? '<div class="row spread mail-entry"><div><strong>E-post för fakturor</strong><p>Välj avsändare för fakturor, offerter och påminnelser.</p></div>'+
+      ? '<div class="row spread mail-entry"><div><strong>E-post för fakturor</strong></div>'+
         btn('mailSettings','E-postinställningar','','','Mail')+'</div>'+grid(
           panel(
             c.name,

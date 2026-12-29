@@ -45,9 +45,9 @@ function openingEvidence(report) {
   const parts=d.resultParts;
   const calculation=Array.isArray(parts) && parts.length===4 && parts.every(Number.isSafeInteger) && total(parts,x=>x)===a.result;
   const resultInfo=calculation ? ['Nettoomsättning','Rörelsekostnader','Finansiella poster','Skatt på resultatet'].map((l,i)=>line(l,parts[i])).join('')+
-    line('Årets resultat',a.result) : '<small>Vinst eller förlust efter skatt. Läs in årsredovisningen nedan för att se beräkningen om resultaträkningen stöds.</small>';
+    line('Årets resultat',a.result) : '<small>Vinst eller förlust efter skatt. Beräkningen visas när underlaget innehåller en specificerad resultaträkning.</small>';
   const source='Enligt balansräkningen';
-  return '<div class="history-review" data-opening-evidence><div class="row">'+badge('Preliminärt · ej bokfört')+
+  return '<div class="history-review" data-opening-evidence><div class="row">'+badge('Underlag från årsredovisningen')+
     '<span>Från bokslutet '+esc(d.sourceDate)+' till '+esc(d.asOf)+'</span></div>'+
     '<div class="history-grid"><div><h3>Tillgångar</h3>'+
     detail('Kassa och bank',a.cash,agrees?'Stämmer med utdragen':balances?'Kontrollera utdragen':source,cashInfo)+
@@ -64,51 +64,13 @@ function openingEvidence(report) {
 function startReport(){
   return storedHistory().find(h=>h.report.openingDraft?.asOf===S.year+'-01-01')?.report;
 }
-function periodOpeningEvidence() {
-  if (!book()) return '';
-  const saved=startReport();
-  const content=saved?openingEvidence(saved):'';
-  const recorded=data('openings').some(o=>o.year===S.year);
-  const form=formBox('openingPdf',
-    field('statement','Årsredovisning för '+(S.year-1)+' · PDF','','file','accept=".pdf" required')+
-    '<small>Filen läses på datorn. Stöd för svenska kalenderårsbokslut med en beloppskolumn i hela kronor och enkel balansräkning. Förhandsvisningen sparas inte.</small>',
-    'Visa startläge');
-  return panel('Startläge '+S.year,
-    '<p>'+(recorded?'Registrerade ingående saldon visas längre ned. Den här jämförelsen är separat.':
-      'Här ser du vad företaget hade och var skyldigt vid årets början. Inga ingående saldon är bokförda.')+'</p>'+
-    (content?' <p>Öppna ett belopp för att se hur det räknats fram.</p>':'')+
-    '<div data-start-body aria-live="polite">'+content+'</div>'+
-    '<details class="other-checks" data-start-file '+(content?'':'open')+'><summary>'+(content?'Jämför med en årsredovisning':'Läs in årsredovisning')+'</summary>'+form+'</details>',
-    link('exchange/history','Visa tidigare underlag','ArrowUpRight'));
-}
-forms.openingPdf=async(p,form)=>{
-  if(!book())return;
-  const w=S.w,year=S.year,org=company().org,controller=S.controller;
-  const root=form.closest('section'), body=$('[data-start-body]',root), saved=startReport();
-  body.innerHTML=saved?openingEvidence(saved):'';
-  const {previewOpening}=await import('../api/history.mjs?v=2.13.0');
-  const preview=await previewOpening(p.statement,org,year);
-  if(!form.isConnected || S.controller!==controller || S.w!==w || S.year!==year || !book())return;
-  const same=saved && Object.entries(preview.openingDraft.amounts).every(([k,v])=>saved.openingDraft.amounts?.[k]===v);
-  const report={...saved,...preview};
-  body.innerHTML='<div class="row">'+badge('Lokal förhandsvisning')+btn('closeOpening','Stäng förhandsvisning','','quiet')+'</div>'+
-    (saved ? (same?'<p>Alla sju belopp stämmer med det sparade underlaget.</p>':
-      '<div class="history-warn">Beloppen skiljer sig från det sparade underlaget. Ingenting skrivs över.</div>'):'')+openingEvidence(report);
-  const result=$('[data-opening-evidence]',body);
-  if(result && preview.openingDraft.resultParts)$('[data-result-info]',result).open=true;
-  form.reset();
-  form.closest('details').open=false;
-  body.scrollIntoView({block:'nearest'});
-};
-actions.closeOpening=()=>render();
 views.periods = () =>
-  periodOpeningEvidence() +
   panel(
     'Räkenskapsår',
     row(
       ...data('years').map((y) => badge(y.year + (y.closed ? ' · Stängt' : ' · Öppet'))),
       book() ? btn('year', 'Lägg till år') : '',
-      book() ? btn('journal', 'Ingående balans', 'opening') : '',
+      link('settings/years', 'Ingående balanser', 'ArrowUpRight'),
     ) +
       table(
         ['Period', 'Status', 'Öppna kontroller', ''],
@@ -125,16 +87,6 @@ views.periods = () =>
           ];
         }),
       ),
-  ) +
-  panel(
-    'Ingående balans',
-    table(
-      ['Konto', 'Saldo'],
-      data('openings')
-        .filter((o) => o.year === S.year)
-        .map((o) => [link('reports/ledger/' + o.account, o.account), numberCell(o.amount)]),
-      'Inga registrerade ingående saldon.',
-    ),
   ) +
   panel(
     'Avskrivningar och periodiseringar',

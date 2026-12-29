@@ -11,9 +11,11 @@ function voucherList(list) {
   );
 }
 function entryLine(x = {}) {
-  return `<fieldset class="entry">${select('account', 'Konto', accountOptions(), x.account)}${amount('debit', 'Debet', x.amount > 0 ? x.amount / 100 : '', 'min="0"')}${amount('credit', 'Kredit', x.amount < 0 ? -x.amount / 100 : '', 'min="0"')}${btn('remove', 'Ta bort', '', 'quiet')}</fieldset>`;
+  return `<fieldset class="entry">${x.label?'<legend>'+esc(x.label)+'</legend>':''}${select('account', 'Konto', x.opening ? [['','Välj balanskonto'],...accountOptions().filter(([code])=>/^[12]/.test(code))] : accountOptions(), x.account)}${amount('debit', 'Debet', x.amount > 0 ? x.amount / 100 : '', 'min="0"')}${amount('credit', 'Kredit', x.amount < 0 ? -x.amount / 100 : '', 'min="0"')}${btn('remove', 'Ta bort', '', 'quiet')}</fieldset>`;
 }
-actions.journal = (type) =>
+actions.journal = (type) => showJournal(type);
+function showJournal(type, balances) {
+  if(type==='opening' && (!book() || openingLock()))throw Error('Ingående balanser är låsta.');
   dialog(
     type === 'opening' ? 'Ingående balans' : 'Ny verifikation',
     formBox(
@@ -39,16 +41,22 @@ actions.journal = (type) =>
             'data-change="template"',
           )) +
         '<div class="lines">' +
-        entryLine({ account: '1930' }) +
-        entryLine({ account: '3001' }) +
+        (type==='opening' ? (balances || [{},{}]).map(x=>entryLine({...x,opening:true})).join('') :
+          entryLine({ account: '1930' }) + entryLine({ account: '3001' })) +
         '</div>' +
         btn('newEntry', 'Ny rad') +
-        '<output aria-live="polite">Ange debet och kredit</output><button type="submit" class="primary" disabled>Bokför</button>',
+        '<output aria-live="polite">Ange debet och kredit</output><button type="submit" class="primary" disabled>'+
+          (type==='opening'?'Bokför ingående balanser':'Bokför')+'</button>',
       null,
       type,
     ),
   );
-actions.newEntry = () => $('#modal .lines').insertAdjacentHTML('beforeend', entryLine());
+  if (type==='opening') inputs.journal();
+}
+actions.newEntry = () => {
+  $('#modal .lines').insertAdjacentHTML('beforeend', entryLine({opening:$('#modal form').dataset.id==='opening'}));
+  inputs.journal();
+};
 changes.template = (el) => {
   $('#modal .lines').innerHTML = (findRow('templates', el.value)?.lines || [{}, {}]).map(entryLine).join('');
   inputs.journal();
@@ -68,10 +76,19 @@ inputs.journal = () => {
     c = total(lines, (x) => Math.max(0, -x.amount));
   $('#modal output').textContent =
     'Debet ' + money(d) + ' · Kredit ' + money(c) + ' · Differens ' + money(d - c);
-  b.disabled = d !== c || d === 0;
+  const opening=$('#modal form').dataset.id==='opening';
+  const duplicate=opening && new Set(lines.map(x=>x.account).filter(Boolean)).size!==lines.filter(x=>x.account).length;
+  if(duplicate)$('#modal output').textContent+=' · Slå ihop rader med samma konto.';
+  b.disabled = d!==c || d===0 || duplicate || (opening && lines.some(x=>!x.account || !x.amount));
 };
-forms.journal = (p, f) =>
-  commit(f.dataset.id, { ...p, lines: readEntries(), document_id: p.document_id || null }, requestId(f));
+forms.journal = (p, f) => {
+  if(f.dataset.id==='opening'){
+    if(!book() || openingLock() || Number(p.year)!==S.year)throw Error('Kontrollera räkenskapsåret.');
+    inputs.journal();
+    if(f.querySelector('[type=submit]').disabled)throw Error('Kontrollera konton och belopp.');
+  }
+  return commit(f.dataset.id, { ...p, lines: readEntries(), document_id: p.document_id || null }, requestId(f));
+};
 views.accounting = () => {
   const x = findRow('vouchers', S.param);
   if (x) {

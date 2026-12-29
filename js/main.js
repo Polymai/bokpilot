@@ -81,6 +81,8 @@ const waiting = {
   assistant: 'Granskar ekonomin…',
   runPeriod: 'Konterar och stämmer av perioden…',
   analyse: 'Tolkar underlaget…',
+  openingPdf: 'Läser årsredovisningen och föreslår konton…',
+  openingSaved: 'Föreslår konton…',
   importStripe: 'Hämtar transaktioner…',
   checkout: 'Öppnar betalning…',
   portal: 'Öppnar abonnemang…',

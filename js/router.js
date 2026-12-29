@@ -1,4 +1,5 @@
 function route() {
+  if (location.hash==='#exchange/history') history.replaceState(null,'','#settings/years');
   const [page, id] = location.hash.slice(1).split('/');
   S.page =
     Object.hasOwn(views, page) && !(page === 'payroll' && !payroll()) && !(page === 'editor' && !write())
@@ -21,6 +22,7 @@ window.addEventListener('hashchange', () => {
   S.form = null;
   S.preview = null;
   S.filter = null;
+  S.openingView = null;
   render();
   window.scrollTo(0, 0);
 });

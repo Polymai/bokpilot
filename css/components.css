@@ -902,3 +902,55 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
 [data-start-file] form {padding:12px 0}
 [data-start-body] .history-review {padding-top:10px}
 @media(max-width:520px){.start-item summary{font-size:13px;gap:8px}.start-item>div{padding:10px}.start-item .history-line{flex-wrap:wrap;gap:5px}}
+
+/* Compact workspace controls. Preserve document, print and touch sizing. */
+@media screen {
+  .app-shell, dialog {font-size:14px;line-height:1.4}
+  .content {gap:16px;padding-top:22px}
+  .content h1 {font-size:clamp(23px,2vw,28px)}
+  .panel h2,dialog h2 {font-size:17px}
+  .panel h3 {font-size:15px}
+  .panel,dialog {padding:17px;gap:12px;border-radius:12px}
+  .content :is(.stack,.grid,.lines),dialog :is(.stack,.grid,.lines) {gap:12px}
+  .content .row,dialog .row {gap:9px}
+  .content td {padding:8px}
+  .content .empty {padding:11px 13px;font-size:13px}
+  .app-shell :is(button,.button):not(.quiet,.mobile,.opening-choice),dialog button:not(.quiet) {min-height:34px;padding:6px 12px;border-radius:8px;font-size:13px;gap:7px}
+  .app-shell .quiet,dialog .quiet {font-size:13px;min-height:30px}
+  .content button svg,dialog button svg {width:16px;height:16px}
+  :is(.app-shell,dialog) :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color])) {min-height:35px;font-size:14px;padding:7px 10px;border-radius:7px}
+  .content small,dialog small {font-size:12.5px}
+  .content .mail-entry {padding:10px 14px;margin-bottom:0}
+  .content .paper {font-size:15px;line-height:1.55}
+  @media(max-width:650px){
+    .panel,dialog {padding:14px}
+    .content {gap:12px;padding-top:16px}
+  }
+  @media(pointer:coarse){
+    :is(.app-shell,dialog) :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color])) {min-height:42px;font-size:16px}
+    .app-shell :is(button,.button):not(.quiet,.mobile,.opening-choice),dialog button:not(.quiet) {min-height:42px}
+  }
+}
+.year-jump,.opening-choice {width:100%;text-align:left;color:var(--ink);display:flex;align-items:center;gap:14px}
+.year-jump {padding:12px 17px;border-radius:12px;background:white;border:1px solid var(--border)}
+.year-jump span,.opening-choice span {flex:1;min-width:0}
+.year-jump svg,.opening-choice svg {color:var(--green)}
+.year-jump small,.opening-choice small {margin-top:3px;font-weight:500;line-height:1.35}
+.year-jump:hover,.opening-choice:hover {text-decoration:none;background:#f1f8f6}
+.opening-settings {display:grid;grid-template-columns:minmax(0,1fr);gap:15px;width:100%;max-width:780px}
+.opening-settings>.row:first-child {gap:12px}
+.opening-list {border-top:1px solid var(--border)}
+.opening-choice {border:0;border-bottom:1px solid var(--border);border-radius:0;padding:13px 4px;font-size:14px}
+.opening-choice>svg:first-child {box-sizing:content-box;background:var(--mist);padding:9px;border-radius:9px;width:18px;height:18px}
+.opening-source summary {cursor:pointer;font-weight:700;color:var(--green);font-size:13px}
+.opening-source>.history-review {margin-top:14px}
+.opening-settings .history-grid {gap:18px}
+.balance-review {display:grid;gap:8px}
+.balance-line {display:flex;justify-content:space-between;align-items:center;border-top:1px solid var(--border);gap:15px;padding-top:8px}
+.balance-line b {white-space:nowrap}
+.entry legend {font-size:13px;font-weight:700;margin-bottom:4px;padding:0}
+@media (max-width:500px){
+  .opening-choice {gap:10px;padding-block:12px}
+  .opening-choice>svg:first-child {padding:7px}
+  .balance-line {font-size:13px}
+}

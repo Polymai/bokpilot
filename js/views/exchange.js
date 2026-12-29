@@ -1,5 +1,5 @@
 views.exchange = () =>
-  historyPanel() +
+
   panel(
     'Exportera ' + period().join(' – '),
     book()
@@ -8,19 +8,17 @@ views.exchange = () =>
             btn('archive', format, format, '', 'Download'),
           ),
         ) +
-          empty(
-            'SIE omfattar hela räkenskapsåret. Konsultpaketet innehåller även original och en innehållsförteckning.',
-          )
+          '<small>SIE gäller hela året. ZIP innehåller även originalfiler.</small>'
       : empty('Export kräver bokföringsbehörighet.'),
   ) +
   (book()
     ? panel(
-        'Importera SIE 4',
+        'Importera bokföring · SIE 4',
         formBox(
           'sie',
           field('file', 'Bokföringsfil', '', 'file', 'accept=".se,.si,.sie" required'),
           'Kontrollera fil',
-        ),
+        ) + link('settings/years','Importera enbart ingående balanser','ArrowRight'),
       )
     : '') +
   (S.sie

@@ -44,7 +44,7 @@ function clearWorkspace() {
   S.bank = null;
   S.filter = null;
   S.sie = null;
-  S.historyPreview = null;
+  S.openingView = null;
   S.partnerImport = null;
   S.tableRows = [];
   $('#modal').close();
