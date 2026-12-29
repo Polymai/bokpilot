@@ -240,3 +240,46 @@ export async function scanHistory(file,statement,organization,onProgress=()=>{})
   const fingerprint=await digest(new TextEncoder().encode(JSON.stringify([org,[...hashes].sort(),closing,report])));
   return {report,files,errors,fingerprint};
 }
+
+// Read a single-column annual statement into a local comparison only.
+export async function previewOpening(file,organization,startYear) {
+  requireValue(file?.size && file.size<=15e6 && /\.pdf$/i.test(file.name),'Välj en årsredovisning i PDF på högst 15 MB.');
+  const org=String(organization).replace(/[\s-]/g,'');
+  requireValue(/^\d{10}$/.test(org),'Kontrollera företagets organisationsnummer.');
+  const raw=await pdfText(new Uint8Array(await file.arrayBuffer()),40);
+  return parseOpening(raw,org,startYear);
+}
+export function parseOpening(raw,org,startYear) {
+  const text=raw.replace(/[\s\u200b]+/g,' ').replace(/−/g,'-').trim();
+  const format='Kan inte läsa alla belopp säkert. Använd en svensk årsredovisning i hela kronor med en enda beloppskolumn och bokslut den 31 december.';
+  const ids=[...text.matchAll(/Org\.?\s*nr\.?\s*:?\s*(\d{6})[- ]?(\d{4})\b/gi)];
+  requireValue(ids.length && ids.every(m=>m[1]+m[2]===org),'Organisationsnumret i årsredovisningen måste stämma med valt företag.');
+  const year=String(Number(startYear)-1), end=year+'-12-31';
+  const sections=text.split(/Balansräkning (?:Not )?(?=\d{4}-12-31)/i);
+  requireValue(sections.length>1 && sections.slice(1).every(s=>s.startsWith(end+' ')),'Välj årsredovisningen för året som slutar '+end+'.');
+  const balance=sections.slice(1).join(' ');
+  requireValue(!/\b(?:tkr|ksek|msek|tusental)\b/i.test(balance) && !/\d{4}-12-31 \d{4}-12-31/.test(balance),format);
+  function amount(source,label) {
+    const matches=[...source.matchAll(new RegExp('(?<!summa)(?<!skatt på)(?:^| )'+label+String.raw` (-?(?:\d{1,3}(?: \d{3})+|\d+))(?= [^\d-]|$)`,'gi'))];
+    requireValue(matches.length===1,format);
+    return cents(matches[0][1]);
+  }
+  const value=label=>amount(balance,label);
+  const a={cash:value('Kassa och bank'),receivables:value('Kundfordringar'),shareCapital:value('Aktiekapital'),
+    result:value('Årets resultat'),taxLiabilities:value('Skatteskulder'),otherLiabilities:value('Övriga skulder'),
+    accruals:value('Upplupna kostnader och förutbetalda intäkter')};
+  const sourceTotal=value('SUMMA TILLGÅNGAR');
+  requireValue(sourceTotal===value('SUMMA EGET KAPITAL OCH SKULDER') && a.cash+a.receivables===sourceTotal &&
+    a.shareCapital+a.result+a.taxLiabilities+a.otherLiabilities+a.accruals===sourceTotal,format);
+  const openingDraft={version:1,unit:'SEK',status:'preliminary',sourceTotal,amounts:a,sourceDate:end,asOf:startYear+'-01-01'};
+  const income=sections[0].trim().split(/Resultaträkning (?:Not )?/i).at(-1);
+  if(income.includes(end) && /Årets resultat/i.test(income)){
+    requireValue(amount(income,'Årets resultat')===a.result,format);
+    const labels=['Nettoomsättning','Summa rörelsekostnader','Summa finansiella poster','Skatt på årets resultat'];
+    if(labels.every(label=>income.includes(label))){
+      const parts=labels.map(label=>amount(income,label));
+      if(parts.reduce((s,n)=>s+n,0)===a.result)openingDraft.resultParts=parts;
+    }
+  }
+  return {year,closing:{year,cash:a.cash,receivables:a.receivables},openingDraft};
+}

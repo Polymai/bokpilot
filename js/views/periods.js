@@ -24,24 +24,83 @@ function openingEvidence(report) {
     report.closing?.cash===a.cash && report.closing?.receivables===a.receivables &&
     [assets,equity].every(group=>total(group,([,v])=>v)===d.sourceTotal);
   if (!valid) return empty('Kontrollera underlaget mot balansräkningen. Beloppen kan inte verifieras.');
-  const group=(title,lines)=>'<div><h3>'+title+'</h3>'+[...lines,['Summa',d.sourceTotal]].map(([label,v])=>
-    '<div class="history-line"><span>'+label+'</span><strong>'+money(v)+'</strong></div>').join('')+'</div>';
+  const line=(name,v)=>'<div class="history-line"><span>'+esc(name)+'</span><strong>'+money(v)+'</strong></div>';
+  const detail=(name,v,tag,body)=>'<details class="start-item"><summary><span>'+esc(name)+
+    '<small>'+esc(tag)+'</small></span><b>'+money(v)+'</b></summary><div>'+body+'</div></details>';
   const cash=report.bank?.balance, stripe=report.stripe?.balance;
-  const detail=[cash,stripe].every(Number.isSafeInteger) && Math.round((cash+stripe)/100)*100===a.cash ?
-    '<small>SEB '+money(cash)+' och Stripe '+money(stripe)+' ger '+money(cash+stripe)+'. Årsredovisningen visar hela kronor.</small>':'';
+  const balances=[cash,stripe].every(Number.isSafeInteger);
+  const agrees=balances && !report.bank.gaps && !report.stripe.gaps && Math.round((cash+stripe)/100)*100===a.cash;
+  const cashInfo=balances ? line('SEB',cash)+line('Stripe',stripe)+line('Tillsammans',cash+stripe)+
+    '<small>'+(agrees?'Summan stämmer med årsredovisningen avrundad till hela kronor.':'Summorna skiljer sig eller det finns luckor i utdragen.')+'</small>' :
+    '<small>Saldo enligt årsredovisningen. Det saknas jämförbara saldon från SEB eller Stripe vid årsskiftet.</small>';
+  const candidates=Array.isArray(report.sales) && Array.isArray(report.bank?.credits) ?
+    historyMatches(report,data('bank_rows').filter(b=>b.workspace_id===S.w)).filter(x=>x.bank?.day>d.sourceDate && x.period?.startsWith(report.year+'-')) : [];
+  const gross=total(candidates,x=>x.gross), fees=total(candidates,x=>x.fee);
+  const gap=gross-a.receivables;
+  const receivableInfo='<small>Det som kunderna enligt bokslutet var skyldiga företaget vid årsskiftet.</small>'+
+    (candidates.length ? candidates.map(x=>line(x.type+' · '+x.period+' → '+x.bank.day,x.gross-x.fee)).join('')+
+      line('Möjliga inbetalningar',gross-fees)+(fees?line('Avgifter',fees):'')+line('Före avgifter',gross)+
+      line('Skillnad mot bokslutet',gap)+'<small>Jämförelsen gäller öppna bankförslag. De ändras när du matchar betalningar. Bokslutet visar inte vilka fakturor som ingår.</small>' :
+      '<small>Det finns inga öppna bankförslag att jämföra med. Årsredovisningen visar bara totalsumman.</small>');
+  const parts=d.resultParts;
+  const calculation=Array.isArray(parts) && parts.length===4 && parts.every(Number.isSafeInteger) && total(parts,x=>x)===a.result;
+  const resultInfo=calculation ? ['Nettoomsättning','Rörelsekostnader','Finansiella poster','Skatt på resultatet'].map((l,i)=>line(l,parts[i])).join('')+
+    line('Årets resultat',a.result) : '<small>Vinst eller förlust efter skatt. Läs in årsredovisningen nedan för att se beräkningen om resultaträkningen stöds.</small>';
+  const source='Enligt balansräkningen';
   return '<div class="history-review" data-opening-evidence><div class="row">'+badge('Preliminärt · ej bokfört')+
-    '<span>Balansräkning '+esc(d.sourceDate)+' · underlag för '+esc(d.asOf)+'</span></div>'+
-    '<div class="history-grid">'+group('Tillgångar',assets)+group('Eget kapital och skulder',equity)+'</div>'+detail+yearEndReview(report)+
-    '<div class="history-warn"><strong>Återstår att utreda</strong><small>Vilka fakturor ingår i kundfordringarna? Vad ingår i övriga skulder? Ingen del har antagits vara privata utlägg.</small></div>'+
-    '<small>Beloppen är sammanställda per post i årsredovisningen. De påverkar inte kontosaldon, rapporter eller kontering.</small></div>';
+    '<span>Från bokslutet '+esc(d.sourceDate)+' till '+esc(d.asOf)+'</span></div>'+
+    '<div class="history-grid"><div><h3>Tillgångar</h3>'+
+    detail('Kassa och bank',a.cash,agrees?'Stämmer med utdragen':balances?'Kontrollera utdragen':source,cashInfo)+
+    detail('Kundfordringar',a.receivables,candidates.length?(gap?'Skillnad '+money(Math.abs(gap)):'Samma totalsumma'):'Specifikation saknas',receivableInfo)+
+    line('Summa tillgångar',d.sourceTotal)+'</div><div><h3>Eget kapital och skulder</h3>'+
+    detail('Aktiekapital',a.shareCapital,source,'Ägarnas insatta aktiekapital enligt bokslutet.')+
+    detail('Årets resultat',a.result,calculation?'Beräkningen stämmer':source,resultInfo).replace('<details ', '<details data-result-info ')+
+    detail('Skatteskulder',a.taxLiabilities,source,'Skatt som företaget var skyldigt vid årsskiftet. Saldot visar inte när skatten betalades.')+
+    detail('Övriga skulder',a.otherLiabilities,'Specifikation saknas','Bokslutet visar inte vem företaget är skyldigt pengar. Ingen del har räknats som privata utlägg.')+
+    detail('Upplupna kostnader och förutbetalda intäkter',a.accruals,'Specifikation saknas','Kostnader som hör till det förra året eller pengar som betalats i förskott. Fördelningen framgår inte av totalsumman.')+
+    line('Summa eget kapital och skulder',d.sourceTotal)+'</div></div>'+yearEndReview(report)+
+    '<small>Båda sidor summerar till '+money(d.sourceTotal)+'. Det är en kontroll av summorna. Inga kontosaldon, rapporter eller bokningar ändras.</small></div>';
+}
+function startReport(){
+  return storedHistory().find(h=>h.report.openingDraft?.asOf===S.year+'-01-01')?.report;
 }
 function periodOpeningEvidence() {
   if (!book()) return '';
-  const h=storedHistory().find(x=>x.report.openingDraft?.asOf===S.year+'-01-01');
-  if (!h) return '';
-  const content=openingEvidence(h.report);
-  return content ? panel('Underlag för ingående balans '+S.year,content,link('exchange/history','Visa avstämningen','ArrowUpRight')) : '';
+  const saved=startReport();
+  const content=saved?openingEvidence(saved):'';
+  const recorded=data('openings').some(o=>o.year===S.year);
+  const form=formBox('openingPdf',
+    field('statement','Årsredovisning för '+(S.year-1)+' · PDF','','file','accept=".pdf" required')+
+    '<small>Filen läses på datorn. Stöd för svenska kalenderårsbokslut med en beloppskolumn i hela kronor och enkel balansräkning. Förhandsvisningen sparas inte.</small>',
+    'Visa startläge');
+  return panel('Startläge '+S.year,
+    '<p>'+(recorded?'Registrerade ingående saldon visas längre ned. Den här jämförelsen är separat.':
+      'Här ser du vad företaget hade och var skyldigt vid årets början. Inga ingående saldon är bokförda.')+'</p>'+
+    (content?' <p>Öppna ett belopp för att se hur det räknats fram.</p>':'')+
+    '<div data-start-body aria-live="polite">'+content+'</div>'+
+    '<details class="other-checks" data-start-file '+(content?'':'open')+'><summary>'+(content?'Jämför med en årsredovisning':'Läs in årsredovisning')+'</summary>'+form+'</details>',
+    link('exchange/history','Visa tidigare underlag','ArrowUpRight'));
 }
+forms.openingPdf=async(p,form)=>{
+  if(!book())return;
+  const w=S.w,year=S.year,org=company().org,controller=S.controller;
+  const root=form.closest('section'), body=$('[data-start-body]',root), saved=startReport();
+  body.innerHTML=saved?openingEvidence(saved):'';
+  const {previewOpening}=await import('../api/history.mjs?v=2.13.0');
+  const preview=await previewOpening(p.statement,org,year);
+  if(!form.isConnected || S.controller!==controller || S.w!==w || S.year!==year || !book())return;
+  const same=saved && Object.entries(preview.openingDraft.amounts).every(([k,v])=>saved.openingDraft.amounts?.[k]===v);
+  const report={...saved,...preview};
+  body.innerHTML='<div class="row">'+badge('Lokal förhandsvisning')+btn('closeOpening','Stäng förhandsvisning','','quiet')+'</div>'+
+    (saved ? (same?'<p>Alla sju belopp stämmer med det sparade underlaget.</p>':
+      '<div class="history-warn">Beloppen skiljer sig från det sparade underlaget. Ingenting skrivs över.</div>'):'')+openingEvidence(report);
+  const result=$('[data-opening-evidence]',body);
+  if(result && preview.openingDraft.resultParts)$('[data-result-info]',result).open=true;
+  form.reset();
+  form.closest('details').open=false;
+  body.scrollIntoView({block:'nearest'});
+};
+actions.closeOpening=()=>render();
 views.periods = () =>
   periodOpeningEvidence() +
   panel(

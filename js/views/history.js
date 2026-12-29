@@ -26,7 +26,7 @@ function storedHistory() {
 function historySummary() {
   if(!book())return '';
   const review=storedHistory().find(h=>Number(h.report.year)+1===Number(S.year));
-  return link('exchange/history',review?'Avstämning från '+review.report.year:'Stäm av tidigare år','ArrowUpRight');
+  return link('periods','Startläge '+S.year,'ArrowUpRight')+link('exchange/history',review?'Avstämning från '+review.report.year:'Stäm av tidigare år','ArrowUpRight');
 }
 function historyReport(r) {
   const {bank:b,stripe:s,closing:c}=r;
