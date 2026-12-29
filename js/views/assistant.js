@@ -54,7 +54,7 @@ function periodReport(run) {
       ' – ' +
       esc(r.end_day) +
       ' · ' +
-      'Vid start · Stripe ' + r.stripe + ' · Bank ' + r.bank + ' · Underlag ' + r.documents + '</p>' +
+      'Vid start · ' + (r.stripe || showStripe() ? 'Stripe '+r.stripe+' · ' : '') + 'Bank ' + r.bank + ' · Underlag ' + r.documents + '</p>' +
       '<div class="run-stats">' +
       [
         ['Nya verifikationer', posted.length],
@@ -119,7 +119,7 @@ function periodAutomation() {
     )
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const selected = reports.find((a) => a.id === S.param) || reports[0];
-  const sync = admin() && con && con.key_mode !== 'test';
+  const sync = usesPayment('stripe') && admin() && con && con.key_mode !== 'test';
   const bankCount = data('bank_rows').filter(within).length;
   return (
     panel(
@@ -131,7 +131,11 @@ function periodAutomation() {
         ' – ' +
         to +
         '</p>' +
-        '<p>Bokpilot hanterar entydiga Stripe-betalningar, avgifter, styrkta inköp och kontrollerade enskilda självfakturor från Benifex. Bankrader matchas mot underlag och utbetalningar. Oklara poster lämnas öppna.</p>' +
+        '<p>Bokpilot matchar bankrader och konterar styrkta inköp'+
+          (showStripe()?', entydiga Stripe-betalningar och avgifter':'')+
+          (showPartner('benifex')?' samt kontrollerade självfakturor från Benifex':'')+'. Oklara poster lämnas öppna.</p>' +
+        (manualPayments().length?'<p>Ladda upp underlag för '+esc(manualPayments().map(k=>paymentKinds[k][0]).join(', '))+' före körningen. De hämtas inte automatiskt.</p>':'')+
+        (showPartner('epassi')?'<p>Epassi kontrolleras mot uppladdade rapporter.</p>':'')+
         (bankCount
           ? ''
           : empty(
@@ -144,8 +148,8 @@ function periodAutomation() {
         row(
           btn('runPeriod', 'Starta kontering', from + '/' + to, 'primary'),
           link('bank', 'Importera kontoutdrag'),
-          link('stripe', 'Öppna Stripe'),
-          link('in', 'Benifex & Epassi'),
+          showStripe()?link('stripe', 'Öppna Stripe'):'',
+          link('in', salesLabel()),
         ) +
         (reports.length > 1
           ? '<details class="run-done"><summary>Tidigare körningar för perioden</summary>' +
@@ -168,7 +172,7 @@ actions.runPeriod = async (range, el) => {
     con = data('connections')[0],
     signal = S.busy.signal;
   if (!book() || range !== from + '/' + to) throw Error('Kontrollera behörighet och vald period.');
-  if (admin() && con && con.key_mode !== 'test') {
+  if (usesPayment('stripe') && admin() && con && con.key_mode !== 'test') {
     $('#busy strong').textContent = 'Hämtar Stripe-underlag…';
     await edge('stripe-import', { from: plusDays(from, -1), to, connection_id: con.id });
   }
@@ -219,7 +223,7 @@ views.assistant = () => {
           ...[
             'Hur mycket moms ska jag betala?',
             'Kontrollera vad som saknas i december månads bokföring.',
-            'Importera och stäm av alla Stripe-transaktioner.',
+            ...(showStripe()?['Importera och stäm av alla Stripe-transaktioner.']:[]),
           ].map((x) => btn('example', x, x, 'quiet')),
         ),
     ) +

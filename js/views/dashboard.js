@@ -21,7 +21,9 @@ function extraTasks(checks) {
       .filter(x => x.active && x.next_day <= now && x.next_day <= end)
       .map(x => ['invoices/' + x.invoice_id, 'Skapa återkommande faktura', 'Nytt utkast', x.next_day]),
   ];
-  if (admin() && !data('vouchers').length && !company().pay_to)
+  if (admin() && salesProfile()?.stripe && !data('connections').length)
+    tasks.push(['stripe','Anslut Stripe','Direktimport av betalningar']);
+  if (admin() && usesPayment('invoice') && !data('vouchers').length && !company().pay_to)
     tasks.push(['settings', 'Fyll i betalningsuppgifter', 'Mitt företag']);
   const reminder=openingReminder();
   if(reminder)tasks.unshift(['settings/years','Vid årets början · '+S.year,reminder]);
@@ -144,11 +146,12 @@ function homeRoutines(){
     '</span><small>'+esc(when)+'</small>'+icon('ChevronRight')+'</a>';
   const entries=[];
   if(write() && !profileYear()?.closed){
-    entries.push(routine('out','Upload','Kvitton och utlägg','Vid köp'),
-      routine('invoices','FileText','Kundfakturor','Vid försäljning'),
-      routine('in','ArrowDownLeft','Benifex och Epassi','Vid utbetalning'));
-    if(!data('contacts').some(x=>x.kind==='customer'))entries.push(routine('registers/customer','Users','Lägg till kund','Vid behov'));
-    if(data('connections').length || data('stripe_rows').some(within))
+    entries.push(routine('out','Upload','Kvitton och utlägg','Vid köp'));
+    if(usesPayment('invoice'))entries.push(routine('invoices','FileText','Kundfakturor','Vid försäljning'));
+    if(['benifex','epassi'].some(showPartner) || manualPayments().length)
+      entries.push(routine('in','ArrowDownLeft',salesLabel(),'Vid utbetalning'));
+    if(usesPayment('invoice') && !data('contacts').some(x=>x.kind==='customer'))entries.push(routine('registers/customer','Users','Lägg till kund','Vid behov'));
+    if(salesProfile()?.stripe || data('connections').length || data('stripe_rows').some(within))
       entries.push(routine('stripe','ReceiptText','Stripe','Vid utbetalning'));
     if(book()){
       entries.splice(1,0,routine('bank','Landmark','Stäm av banken','Vid nytt utdrag'),
@@ -170,10 +173,10 @@ views.dashboard = () => {
   return (start && !offerImport?startBooks():'')+
     (offerImport?'<div class="row spread start-later">'+link('dashboard/setup','Importera tidigare bokföring','Upload')+
       '<small>Valfritt fram till årets första bokföring.</small></div>':'')+
-    homeTasks()+
+    (admin() && !salesProfile()?paymentSettings():'')+homeTasks()+
     stats([['Omsättning',income,'reports/result'],['Kostnader',cost,'reports/result'],['Resultat',profit,'reports/result']])+
     '<div class="home-overview">'+panel('Intäkter och kostnader',chart(),badge(S.year))+
-    panel('Att hålla koll på',[['Kassa och bank',cash,'reports/balance'],['Obetalt av kunder',due,'invoices'],['Moms att redovisa',vat,'reports/vat']].map(([label,amount,path])=>
+    panel('Att hålla koll på',[['Kassa och bank',cash,'reports/balance'],['Obetalt av kunder',due,'invoices'],['Moms att redovisa',vat,'reports/vat']].filter(([,amount,path])=>path!=='invoices'||showInvoices()||amount).map(([label,amount,path])=>
       '<a class="home-amount" href="#'+path+'"><span>'+label+'</span><strong>'+money(amount===0?0:amount)+'</strong>'+icon('ChevronRight')+'</a>').join(''))+'</div>'+
     (data('bank_rows').some(within)?bankFlow():panel('Bank',link('bank','Importera kontoutdrag','Upload')))+
     panel('Senaste verifikationer',voucherList(recent),link('accounting','Visa alla'));

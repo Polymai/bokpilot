@@ -76,13 +76,18 @@ function periodChecklist(compact = false) {
   if (!items)
     return panel('Periodens checklista', empty('Kontrollerna kunde inte hämtas. Försök igen.'), refresh);
   const open = items.filter(x => x.state !== 'ok');
+  // Keep every real control, including unexpected channels and previously monitored months.
+  const relevant=key=>items.some(x=>x.flow===key) ||
+    (['benifex','epassi'].includes(key)?showPartner(key):
+      ['stripe','stripeInvoices','payouts'].includes(key)?showStripe():true);
+  const groups=checkFlows.map(([heading,rows])=>[heading,rows.filter(([key])=>relevant(key))]).filter(([,rows])=>rows.length);
   const metrics = [
     ['Bankrader att matcha', open.filter(x => x.flow === 'bank').length, 'bank'],
     ['Underlag att kontera', open.filter(x => x.kind === 'doc' && ['no_analysis','unposted','settlement'].includes(x.state)).length, 'documents'],
     ['Stripe-poster att kontera', open.filter(x => x.flow === 'stripe').length, 'stripe'],
     ['Utlägg att ersätta', open.filter(x => x.state === 'reimburse').length, 'private'],
   ];
-  const stats = '<div class="check-stats">' + metrics.map(([label,count,key]) =>
+  const stats = '<div class="check-stats">' + metrics.filter(([, ,key])=>relevant(key)).map(([label,count,key]) =>
     '<a href="#tasks/' + key + '"><strong>' + count + '</strong>' + label + '</a>').join('') + '</div>';
   if (compact) return panel('Periodens checklista',stats +
     '<small>' + (items.some(x=>x.flow==='bank') ? 'Status för registrerade poster. ' : 'Kontoutdrag saknas för perioden. ') +
@@ -106,13 +111,13 @@ function periodChecklist(compact = false) {
     return '<details data-flow="' + key + '" class="check-flow is-' + status + '"' + (expand?' open':'') + '>' +
       '<summary><span aria-hidden="true">' + (status==='done'?'✓':status==='empty'?'–':'') + '</span><b>' + title +
       '</b><small>' + line + '</small>' + icon('ChevronRight') + '</summary>' +
-      '<div class="check-info"><p>' + hint + '</p>' + link(path, key==='bank'?'Till bank och import':'Öppna ' + (path==='in'?'Benifex & Epassi':path==='out'?'Inköp & utlägg':path.startsWith('stripe')?'Stripe':path==='bank'?'Bank':'Bokföring')) +
+      '<div class="check-info"><p>' + hint + '</p>' + link(path, key==='bank'?'Till bank och import':'Öppna ' + (path==='in'?salesLabel():path==='out'?'Inköp & utlägg':path.startsWith('stripe')?'Stripe':path==='bank'?'Bank':'Bokföring')) +
       (pending.length ? '<p><b>' + [...counts].map(([k,n])=>n + ' · ' + checkLabels[k]).join(' &nbsp; ') + '</b></p>' + listing(pending) : '') +
       (complete.length ? '<details><summary>Visa klara (' + complete.length + ')</summary>' + listing(complete) + '</details>' : '') +
       '</div></details>';
   };
   if (taskView) {
-    const flows = checkFlows.flatMap(([, rows]) => rows);
+    const flows = groups.flatMap(([, rows]) => rows);
     const active = flows.filter(([key]) => openKeys.has(key));
     const other = flows.filter(([key]) => !openKeys.has(key));
     const showOther = other.some(([key]) => key === S.param);
@@ -131,7 +136,7 @@ function periodChecklist(compact = false) {
   return panel('Periodens checklista',stats + '<div class="row">' +
     btn('toPeriod','Till konteringen','','quiet','ArrowDownLeft') +
     '<small>Öppna en rad för att se vad som återstår. Du startar konteringen själv.</small></div><div class="check-columns">' +
-    checkFlows.map(([heading,rows])=>'<section><h3>' + heading + '</h3>' + rows.map(section).join('') + '</section>').join('') +
+    groups.map(([heading,rows])=>'<section><h3>' + heading + '</h3>' + rows.map(section).join('') + '</section>').join('') +
     '</div><small>Bockarna uppdateras från registrerade poster. Samma affär kan ingå i flera kontroller. En tom kategori visar att det saknas poster för den valda perioden.</small>',refresh);
 }
 actions.refreshChecks = async () => {

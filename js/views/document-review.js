@@ -282,7 +282,7 @@ function selfBillingView(doc, r) {
         ? '<div id="spec-result" aria-live="polite"></div>' : '') +
       '<details class="run-done"><summary>Visa AI-bedömning</summary>' +
         [r.reason, r.evidence, r.warning].filter(Boolean).map(t => '<p>' + esc(t) + '</p>').join('') +
-      '</details>' + row(link('in','Benifex & Epassi'), link('assistant/period','Till periodkörningen')) +
+      '</details>' + row(link('in',salesLabel()), link('assistant/period','Till periodkörningen')) +
       (book() ? btn('ordinaryDocument','Registrera manuellt',doc.id,'quiet') : ''),
   );
   if (book() && lines.length === 1) queueMicrotask(() => {

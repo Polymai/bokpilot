@@ -12,10 +12,10 @@ views.registers = () => {
   const kind = Object.hasOwn(contactTypes, S.param) ? S.param : 'customer',
     prod = kind === 'product',
     rows = data(prod ? 'products' : 'contacts').filter((x) => prod || x.kind === kind);
+  const singular = {customer:'kund',supplier:'leverantör',product:'artikel'};
   return (
-    tabs('registers', contactTypes, kind) +
     panel(
-      contactTypes[kind],
+      rows.length+' '+(rows.length===1?singular[kind]:contactTypes[kind].toLowerCase()),
       table(
         ['Namn', prod ? 'Pris' : 'E-post', prod ? 'Moms' : 'Villkor', 'Status', ''],
         rows.map((x) => [

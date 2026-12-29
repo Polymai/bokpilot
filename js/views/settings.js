@@ -5,6 +5,84 @@ const roles = {
   accountant: 'Redovisningskonsult',
   auditor: 'Revisor',
 };
+// Company-wide preferences guide the interface. Financial records and watch lists always take precedence.
+const businessKinds = {consulting:'Konsulttjänster',digital:'Digitala tjänster och abonnemang',
+  webshop:'Webbutik',store:'Fysisk butik',otherBusiness:'Annan verksamhet'};
+const paymentKinds = {
+  invoice:['Kundfaktura','Skapa och skicka i Bokpilot'],
+  stripe:['Stripe','Anslut för direktimport'],
+  benifex:['Benifex','Ladda upp PDF och specifikation'],
+  epassi:['Epassi','Ladda upp PDF eller bild'],
+  swish:['Swish','Bankutdrag och underlag'],
+  transfer:['Banköverföring','Bankutdrag och underlag'],
+  klarna:['Klarna','Manuell rapport · PDF eller bild'],
+  shopify:['Shopify Payments','Manuell rapport · PDF eller bild'],
+  card:['Kortterminal','Manuell rapport · PDF eller bild'],
+  cash:['Kontanter','Manuellt underlag'],
+  otherPayment:['Annat','Manuellt underlag'],
+};
+const salesProfile=()=>company()?.business_profile;
+const usesPayment=k=>!salesProfile() || salesProfile()[k]===true;
+const manualPayments=()=>Object.keys(paymentKinds).filter(k=>!['stripe','invoice','benifex','epassi'].includes(k) && salesProfile()?.[k]);
+const showInvoices=()=>usesPayment('invoice') || data('invoices').length>0 || data('schedules').length>0;
+const showStripe=()=>usesPayment('stripe') || ['connections','stripe_rows','stripe_invoices'].some(k=>data(k).length) ||
+  currentPeriodChecks()?.some(x=>['stripe','stripeInvoices','payouts'].includes(x.flow));
+const showPartner=k=>usesPayment(k) || !!profileYear()?.[k+'_months'] || currentPeriodChecks()?.some(x=>x.flow===k);
+function salesLabel(){
+  const partners=['benifex','epassi'].filter(showPartner).map(k=>paymentKinds[k][0]);
+  return !partners.length || manualPayments().length ? 'Försäljningsunderlag' : partners.join(' & ');
+}
+function profileFields(profile={},creating=false){
+  const option=(k,label,detail='')=>'<label class="pay-choice"><input type="checkbox" name="businessChoice" value="'+k+'" '+
+    (profile[k]?'checked':'')+'><span>'+esc(label)+(detail?'<small>'+esc(detail)+'</small>':'')+'</span></label>';
+  const list=(heading,items)=>'<fieldset class="pay-group"><legend>'+heading+'</legend><div>'+items.join('')+'</div></fieldset>';
+  const stripe=!creating && data('connections')[0];
+  return list('Vad gör företaget?',Object.entries(businessKinds).map(([k,label])=>option(k,label)))+
+    list('Hur tar ni betalt?',Object.entries(paymentKinds).map(([k,[label,detail]])=>
+      option(k,label,k==='stripe' && stripe ? (stripe.key_mode==='test'?'Testkonto anslutet':'Anslutet · direktimport'):detail)))+
+    (creating?'<small>Välj flera om det behövs. Du kan ändra valen under Admin → Betalsätt. Vid AI-granskning av perioden ingår valda kategorier.</small>':'')+
+    (stripe?'<small>Stripe är anslutet. Avmarkering stoppar synk vid periodkörning. Kontot förblir anslutet.</small>':'');
+}
+function readBusinessProfile(form,optional=false){
+  const keys=new FormData(form).getAll('businessChoice');
+  if(optional && !keys.length)return null;
+  if(!keys.some(k=>Object.hasOwn(paymentKinds,k)))throw Error('Välj minst ett betalsätt.');
+  return Object.fromEntries(keys.map(k=>[k,true]));
+}
+function selectedPaymentNames(){
+  return Object.keys(paymentKinds).filter(k=>salesProfile()?.[k]).map(k=>paymentKinds[k][0]);
+}
+function paymentSettings(){
+  const profile=salesProfile();
+  const names=selectedPaymentNames();
+  const summary=names.length?names.join(' · '):'Anpassa översikten och AI-ekonomens checklista';
+  return '<div class="row spread mail-entry"><div><strong>Betalsätt</strong><small class="pay-summary">'+esc(summary)+'</small></div>'+
+    (admin()?btn('editPayments',profile?'Ändra betalsätt':'Välj betalsätt',S.w,'','Settings'):'')+'</div>';
+}
+function paymentProfileForm(w,previous){
+  const defaults=previous || {invoice:!!data('invoices').length,stripe:!!data('connections').length,
+    benifex:!!profileYear()?.benifex_months,epassi:!!profileYear()?.epassi_months};
+  return formBox('paymentProfile','<input type="hidden" name="previous" value="'+esc(JSON.stringify(previous))+'">'+profileFields(defaults)+
+    '<small>Befintliga underlag och bevakningar finns kvar. Vid AI-granskning av perioden ingår valda kategorier.</small>'+
+    '<div class="pay-save">'+submit('Spara betalsätt')+'</div>',null,w);
+}
+actions.editPayments=w=>{
+  if(!admin() || S.w!==w)return;
+  go('settings/payments');
+};
+forms.paymentProfile=async(_,form)=>{
+  const w=S.w;
+  if(!admin() || w!==form.dataset.id || !form.isConnected)throw Error('Öppna betalsätten igen.');
+  await finance('business-profile',{profile:readBusinessProfile(form),previous:JSON.parse(form.elements.previous.value)},requestId(form));
+  if(S.w!==w)return;
+  const companies=await loadCompanies();
+  if(S.w!==w)return;
+  S.companies=companies;
+  await refresh();
+  if(S.w!==w || !form.isConnected)return;
+  render();
+  notify('Betalsätten är sparade.');
+};
 const companyForm = () =>
   formBox(
     'company',
@@ -17,7 +95,7 @@ const companyForm = () =>
         ]),
         field('year', 'Räkenskapsår', today().slice(0, 4), 'number'),
       ) +
-      companyFields({}),
+      companyFields({}) + '<details><summary>Verksamhet och betalsätt · valfritt</summary>'+profileFields({},true)+'</details>',
     'Skapa företag',
   );
 const companyFields = (c) =>
@@ -40,7 +118,10 @@ async function switched(id) {
   await selectCompany(id);
   go('dashboard');
 }
-forms.company = async (p, f) => switched(await createCompany({ ...p, id: requestId(f) }));
+forms.company = async (p, f) => {
+  delete p.businessChoice;
+  await switched(await createCompany({ ...p, business_profile:readBusinessProfile(f,true), id:requestId(f) }));
+};
 forms.join = async (p) => switched(await joinCompany(p.code.trim()));
 const accessFields = (x) =>
   grid(
@@ -149,102 +230,143 @@ forms.yearProfile = async (p,f) => {
   render();
   notify('Företagsprofilen för '+y.year+' är sparad.');
 };
-views.settings = () => {
-  if (S.param==='years') return openingSettings();
-  const c = company(),
-    plan = data('plans').find((x) => x.slug === 'standard' && x.active),
-    account = data('entitlements')[0];
-  return (
-    '<a class="year-jump" href="#settings/years">'+icon('BookOpen')+'<span><strong>Räkenskapsår</strong><small>Ingående balanser för '+S.year+'</small></span>'+icon('ChevronRight')+'</a>'+
-    yearProfilePanel() +
-    (admin()
-      ? '<div class="row spread mail-entry"><div><strong>E-post för fakturor</strong></div>'+
-        btn('mailSettings','E-postinställningar','','','Mail')+'</div>'+grid(
-          panel(
-            c.name,
-            formBox(
-              'settings',
-              `<p>${esc(c.org)} · ${c.method === 'cash' ? 'Kontantmetoden' : 'Faktureringsmetoden'}</p>` +
-                companyFields(c) +
-                select(
-                  'stripe_vat',
-                  'Momsförslag för svenska Stripe-köp',
-                  [['', 'Välj vid granskning'], ...vatOptions.filter(([rate]) => rate > 0)],
-                  c.stripe_vat ?? '',
-                  '',
-                ) +
-                invoiceSeries(c) +
-                field('file', 'Logotyp', '', 'file', 'accept="image/png,image/jpeg"'),
-              'Spara uppgifter',
-            ),
-          ),
-          panel(
-            'Abonnemang',
-            `<p>${window.__POLYMAI_STRIPE_CONFIG__.mode === 'test' ? 'Testläge · ' : ''}${esc(account?.status || 'Inget abonnemang')}</p>` +
-              (plan
-                ? `<h3>${money(plan.price_amount)} per månad exkl. moms</h3><p>Ett företag · inga användningsgränser</p>` +
-                  (account?.status === 'active'
-                    ? badge('Aktivt')
-                    : btn('checkout', 'Starta abonnemang', plan.slug, 'primary'))
-                : empty('Pris saknas.')) +
-              (account ? btn('portal', 'Hantera abonnemang') : empty('Ingen tidigare betalningshistorik.')) +
-              (account
-                ? table(
-                    ['Betalning', 'Inkl. moms'],
-                    data('payments').map((x) => [
-                      esc(
-                        { paid: 'Betald', pending: 'Väntar', expired: 'Utgången', failed: 'Avbruten' }[
-                          x.status
-                        ] || x.status,
-                      ),
-                      x.amount_total == null ? '–' : numberCell(x.amount_total),
-                    ]),
-                  )
-                : '') +
-              link('stripe', 'Anslut företagets Stripe-konto', 'CreditCard'),
-          ),
-        ) +
-        panel(
-          'Användare',
-          table(
-            ['E-post', 'Roll', 'Åtkomst', ''],
-            data('workspace_members').map((x) => [
-              esc(x.email),
-              roles[x.role],
-              x.active ? 'Aktiv' : 'Inaktiv',
-              x.role !== 'owner' && x.user_id !== S.session.user.id ? btn('member', 'Ändra', x.id) : '',
+const billingPath = 'settings/subscription';
+function paymentReturnPath(isConnect) {
+  return isConnect ? '#stripe' : '#' + billingPath;
+}
+// Shared by the drawer and route guard. Old #settings and #settings/years links stay valid.
+function adminLinks(){
+  return [
+    ['settings','Mitt företag'],
+    ['settings/years','Räkenskapsår'],
+    ['settings/payments','Betalsätt'],
+    ...(admin() ? [
+      ['settings/users','Användare'],
+      [billingPath,'Abonnemang'],
+    ] : []),
+    ['settings/companies','Fler företag'],
+    ['settings/audit','Ändringslogg'],
+  ];
+}
+function settingsPath(){
+  const path='settings/'+S.param;
+  return adminLinks().some(([id])=>id===path)?path:'settings';
+}
+function subscriptionPage(){
+  const plan=data('plans').find(x=>x.slug==='standard' && x.active),account=data('entitlements')[0];
+  return panel(
+    'Bokpilot',
+    `<p>${window.__POLYMAI_STRIPE_CONFIG__.mode === 'test' ? 'Testläge · ' : ''}${esc(account?.status || 'Inget abonnemang')}</p>` +
+      (plan
+        ? `<h3>${money(plan.price_amount)} per månad exkl. moms</h3><p>Ett företag · inga användningsgränser</p>` +
+          (account?.status === 'active'
+            ? badge('Aktivt')
+            : btn('checkout', 'Starta abonnemang', plan.slug, 'primary'))
+        : empty('Pris saknas.')) +
+      (account ? btn('portal', 'Hantera abonnemang') : empty('Ingen tidigare betalningshistorik.')) +
+      (account
+        ? table(
+            ['Betalning', 'Inkl. moms'],
+            data('payments').map((x) => [
+              esc(
+                { paid: 'Betald', pending: 'Väntar', expired: 'Utgången', failed: 'Avbruten' }[
+                  x.status
+                ] || x.status,
+              ),
+              x.amount_total == null ? '–' : numberCell(x.amount_total),
             ]),
-          ) +
-            formBox(
-              'invite',
-              field('email', 'Bjud in via personlig kod', '', 'email') + accessFields({}),
-              'Skapa kod',
-            ) +
-            data('invites')
-              .filter((i) => !i.accepted && Date.parse(i.expires) > Date.now())
-              .map(
-                (i) =>
-                  `<p>${esc(i.email)} · giltig till ${i.expires.slice(0, 10)}<br><code>${i.id}</code></p>`,
-              )
-              .join(''),
-        )
-      : '') +
-    grid(panel('Lägg till företag', companyForm()), panel('Anslut med inbjudan', joinForm())) +
-    panel(
-      'Revisionshistorik',
-      table(
-        ['Tid', 'Område', 'Ändring', 'Referens'],
-        data('audit_log')
-          .sort((a, b) => b.created_at.localeCompare(a.created_at))
-          .map((x) => [
-            new Date(x.created_at).toLocaleString('sv-SE'),
-            esc(x.subject),
-            x.operation === 'INSERT' ? 'Skapad' : 'Ändrad',
-            esc(x.object_id),
-          ]),
-      ),
-    )
+          )
+        : ''),
   );
+}
+function usersPage(){
+  return panel(
+    'Personer med åtkomst',
+    table(
+      ['E-post', 'Roll', 'Åtkomst', ''],
+      data('workspace_members').map((x) => [
+        esc(x.email),
+        roles[x.role],
+        x.active ? 'Aktiv' : 'Inaktiv',
+        x.role !== 'owner' && x.user_id !== S.session.user.id ? btn('member', 'Ändra', x.id) : '',
+      ]),
+    ) +
+      formBox(
+        'invite',
+        field('email', 'Bjud in via personlig kod', '', 'email') + accessFields({}),
+        'Skapa kod',
+      ) +
+      data('invites')
+        .filter((i) => !i.accepted && Date.parse(i.expires) > Date.now())
+        .map(
+          (i) =>
+            `<p>${esc(i.email)} · giltig till ${i.expires.slice(0, 10)}<br><code>${i.id}</code></p>`,
+        )
+        .join(''),
+  );
+}
+function auditPage(){
+  const entries=[...data('audit_log')].sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  return panel(
+    'Händelser',
+    table(
+      ['Tid', 'Område', 'Ändring', 'Referens'],
+      entries
+        .map((x) => [
+          new Date(x.created_at).toLocaleString('sv-SE'),
+          esc(x.subject),
+          x.operation === 'INSERT' ? 'Skapad' : 'Ändrad',
+          esc(x.object_id),
+        ]),
+    ),
+  );
+}
+function companyDetails(c){
+  return panel(
+    c.name,
+    formBox(
+      'settings',
+      `<p>${esc(c.org)} · ${c.method === 'cash' ? 'Kontantmetoden' : 'Faktureringsmetoden'}</p>` +
+        companyFields(c) +
+        (showStripe()?select(
+          'stripe_vat',
+          'Momsförslag för svenska Stripe-köp',
+          [['', 'Välj vid granskning'], ...vatOptions.filter(([rate]) => rate > 0)],
+          c.stripe_vat ?? '',
+          '',
+        ):'') +
+        invoiceSeries(c) +
+        field('file', 'Logotyp', '', 'file', 'accept="image/png,image/jpeg"'),
+      'Spara uppgifter',
+    ),
+  );
+}
+function companyPage(){
+  const c=company();
+  const shortcut=(path,ic,title,detail)=>'<a class="year-jump" href="#'+path+'">'+icon(ic)+
+    '<span><strong>'+esc(title)+'</strong><small>'+esc(detail)+'</small></span>'+icon('ChevronRight')+'</a>';
+  const names=selectedPaymentNames();
+  const quick=grid(shortcut('settings/years','BookOpen','Räkenskapsår','Ingående balanser för '+S.year),
+    shortcut('settings/payments','CreditCard','Betalsätt',names.join(' · ') || 'Verksamhet och försäljning'));
+  const mail='<div class="row spread mail-entry"><strong>E-post för fakturor</strong>'+
+    btn('mailSettings','E-postinställningar','','','Mail')+'</div>';
+  return quick+yearProfilePanel()+(admin()?mail+companyDetails(c):'');
+}
+function paymentPage(){
+  if(!admin())return paymentSettings();
+  const saved=salesProfile() || null;
+  const stripe=showStripe()?link('stripe',data('connections').length?'Hantera Stripe':'Anslut Stripe','CreditCard','button'):'';
+  return panel('Verksamhet och betalningar',paymentProfileForm(S.w,saved),stripe);
+}
+views.settings=()=>{
+  const path=settingsPath();
+  if(path==='settings/years')return openingSettings();
+  if(path==='settings/audit')return auditPage();
+  if(path==='settings/companies')return grid(panel('Lägg till företag',companyForm()),panel('Anslut med inbjudan',joinForm()));
+  const content=path==='settings/users'?usersPage():
+    path===billingPath?subscriptionPage():
+    path==='settings/payments'?paymentPage():companyPage();
+  return '<div class="admin-page">'+content+'</div>';
 };
 forms.settings = async (p, f) => {
   if (f.elements.invoice_start?.defaultValue === p.invoice_start) delete p.invoice_start;
@@ -287,7 +409,7 @@ actions.mailSettings = async () => {
   const w=S.w;
   if (!admin()) return;
   const options=await edge('mail-settings');
-  if (S.w===w && admin() && S.page==='settings') showMailbox(options);
+  if (S.w===w && admin() && S.page==='settings' && settingsPath()==='settings') showMailbox(options);
 };
 function showMailbox({providers,current}) {
   const selected = providers.find(p=>p.id===current?.provider);

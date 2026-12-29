@@ -7,8 +7,10 @@ const navSections = [
   [
     ['sales', 'Försäljning', 'ArrowDownLeft', [
       ['invoices', 'Fakturor & offerter'],
-      ['in', 'Benifex & Epassi'],
+      ['in', 'Försäljningsunderlag'],
       ['stripe', 'Stripe'],
+    ]],
+    ['customers', 'Kunder & artiklar', 'Contact', [
       ['registers/customer', 'Kunder'],
       ['registers/product', 'Artiklar'],
     ]],
@@ -32,7 +34,7 @@ const navSections = [
     ['closing', 'Bokslut', 'ClipboardCheck'],
   ],
   [
-    ['settings', 'Mitt företag', 'Settings'],
+    ['admin', 'Admin', 'Settings', adminLinks],
     ['advanced', 'Avancerat', 'BookOpen', [
       ['accounting', 'Bokföring'],
       ['accounts', 'Kontoplan'],
@@ -45,6 +47,7 @@ const navSections = [
   ],
 ];
 function currentNavPath() {
+  if (S.page === 'settings') return settingsPath();
   if (S.page === 'editor') return 'invoices';
   if (S.page === 'review') {
     const category = findRow('documents', S.param)?.category;
@@ -62,8 +65,11 @@ function navigation() {
   let title = '';
   const item = ([path, label, glyph, children]) => {
     if (path === 'payroll' && !payroll()) return '';
+    if(path==='in')label=salesLabel();
+    if(path!==active && ((path==='stripe' && !showStripe()) || (path==='invoices' && !showInvoices())))return '';
     const text = (glyph ? icon(glyph) : '') + esc(label);
     if (children) {
+      if(typeof children==='function') children=children();
       const current = children.some(([id]) => id === active);
       return '<details name="menu-section"' + (current ? ' open class="current"' : '') + '><summary>' +
         text + icon('ChevronRight') + '</summary>' + children.map(item).join('') + '</details>';
@@ -75,7 +81,7 @@ function navigation() {
       text + counter + '</a>';
   };
   const html = navSections.map(section => section.map(item).join('')).join('<hr>');
-  return { html, title: S.page==='yearEnd'?'Tidigare bokslut':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : S.page==='settings' && S.param==='years' ? 'Räkenskapsår' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
+  return { html, title: S.page==='yearEnd'?'Tidigare bokslut':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
     payroll: 'Personal & löner' })[S.page] || title };
 }
 function yearPicker(){
@@ -103,15 +109,24 @@ function shell() {
  <div class="workspace"><header><button type="button" class="mobile" data-do="menu" aria-label="Meny" aria-expanded="false" aria-controls="drawer">${icon('Menu')}</button>
  <strong>${esc(company().name)}</strong>
  ${yearPicker()}
- </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', 'Benifex & Epassi', 'ArrowDownLeft', 'button'), link('editor', 'Ny faktura', 'Plus', 'button primary')) : ''}</div>${views[S.page]()}</main></div></div>`;
+ </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', salesLabel(), 'ArrowDownLeft', 'button'), usesPayment('invoice') ? link('editor', 'Ny faktura', 'Plus', 'button primary') : '') : ''}</div>${views[S.page]()}</main></div></div>`;
 }
 actions.menu = () => {
   let el = $('.app-shell');
   if (!el) return;
   let open = el.classList.toggle('expanded');
   $('[aria-controls=drawer]').setAttribute('aria-expanded', open);
-  (open ? $('#drawer button') : $('[aria-controls=drawer]')).focus();
+  (open ? ($('#drawer a.active') || $('#drawer button')) : $('[aria-controls=drawer]')).focus();
 };
+// Bring the opened choices into view on short screens without scrolling the page.
+document.addEventListener('toggle',event=>{
+  const group=event.target;
+  if(!group.open || !group.matches('#drawer details[name=menu-section]'))return;
+  const drawer=group.closest('aside');
+  const bounds=group.getBoundingClientRect(),viewport=drawer.getBoundingClientRect();
+  const shift=Math.min(bounds.bottom-viewport.bottom+12,bounds.top-viewport.top-12);
+  if(shift>0)drawer.scrollTop+=shift;
+},true);
 function closeMenu() {
   if ($('.expanded')) actions.menu();
 }

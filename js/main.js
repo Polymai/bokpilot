@@ -62,7 +62,7 @@ async function bootstrap(session, force = false) {
           code: q.get('code'),
           state: q.get('state'),
         });
-        history.replaceState(null, '', location.pathname + '#settings');
+        history.replaceState(null, '', location.pathname + paymentReturnPath(q.has('state')));
         await refresh();
         render();
         notify('Status uppdaterad');

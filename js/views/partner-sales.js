@@ -48,7 +48,7 @@ function partnerRows(docs) {
 }
 function partnerMonitoring() {
   const year = profileYear();
-  if (!year || !book()) return '';
+  if (!year || !book() || !Object.keys(partnerNames).some(showPartner)) return '';
   const gaps = (currentPeriodChecks() || []).filter(x=>x.kind==='source');
   const enabled = Object.keys(partnerNames).filter(k=>year[k+'_months']);
   const edit = admin() && !year.closed ? btn('watchReports',enabled.length ? 'Ändra bevakning' : 'Välj månader',year.id,'quiet','Settings') : '';
@@ -62,7 +62,7 @@ function partnerMonitoring() {
 actions.watchReports = id => {
   const y=profileYear();
   if (!admin() || !y || y.closed || y.id!==id) return;
-  const fields = Object.entries(partnerNames).map(([k,label]) =>
+  const fields = Object.entries(partnerNames).filter(([k])=>showPartner(k)).map(([k,label]) =>
     '<fieldset class="watch-months"><legend>'+label+'</legend>' + btn('allMonths','Markera alla',k,'quiet') +
     '<div>'+months.map((m,i)=>'<label><input type="checkbox" name="'+k+'" value="'+i+'" '+
       ((y[k+'_months'] & (1<<i)) ? 'checked' : '')+'>'+m+'</label>').join('')+'</div></fieldset>');
@@ -126,14 +126,18 @@ function partnerSummary(docs) {
     badge(rows.length+' '+(rows.length===1?'rapport':'rapporter')));
 }
 function partnerDrop() {
+  const excel=book() && showPartner('benifex');
+  const formats=[showPartner('benifex') && ('Benifex · PDF'+(excel?' och tillhörande Excel-fil':'')),
+    showPartner('epassi') && 'Epassi · PDF eller bild',
+    ...manualPayments().map(k=>paymentKinds[k][0]+' · PDF eller bild')].filter(Boolean);
   return '<label class="partner-drop" data-drop-sales>'+icon('Upload')+'<strong>Släpp rapporterna här eller välj filer</strong>'+
-    '<small>Benifex · PDF'+(book()?' och tillhörande Excel-fil':'')+'<br>Epassi · PDF eller bild</small>'+
-    '<input name="files" type="file" multiple accept="application/pdf,image/jpeg,image/png'+(book()? ',.xlsx':'')+'"></label>'+
+    '<small>'+(formats.join('<br>')||'PDF eller bild')+'</small>'+
+    '<input name="files" type="file" multiple accept="application/pdf,image/jpeg,image/png'+(excel? ',.xlsx':'')+'"></label>'+
     '<div class="partner-selected" aria-live="polite"></div>'+
     '<details class="other-checks"><summary>Fotografera eller läs om filerna</summary>'+
     field('camera','Fotografera underlag','','file','accept="image/jpeg,image/png" capture="environment"')+
-    '<small>PDF och bilder får vara högst 15 MB per fil. Benifex-specifikationer får vara högst 5 MB. Behåll Excel-originalen.</small></details>'+
-    (book()?'<small>Excel läses lokalt. Bara kontrollerade fakturauppgifter sparas i Bokpilot.</small>':'')+
+    '<small>PDF och bilder får vara högst 15 MB per fil.'+(excel?' Benifex-specifikationer får vara högst 5 MB. Behåll Excel-originalen.':'')+'</small></details>'+
+    (excel?'<small>Excel läses lokalt. Bara kontrollerade fakturauppgifter sparas i Bokpilot.</small>':'')+
     '<small>PDF och bilder skickas till OpenAI för analys. Ingenting bokförs vid uppladdning.</small>';
 }
 for(const type of ['dragover','dragleave','drop'])document.addEventListener(type,event=>{
