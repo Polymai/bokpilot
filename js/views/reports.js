@@ -20,6 +20,7 @@ views.reports = () => {
     lines = ledger().filter((e) => !account || e.account === account);
   return (
     tabs('reports', reportTypes, type) +
+    (type==='balance'?openingReportNote():'') +
     panel(
       reportTypes[type] || 'Rapport',
       row(

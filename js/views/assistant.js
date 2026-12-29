@@ -124,7 +124,7 @@ function periodAutomation() {
   return (
     panel(
       'Kontera och stäm av',
-      '<p><strong>' +
+      openingReportNote() + '<p><strong>' +
         esc(company().name) +
         '</strong> · ' +
         from +

@@ -996,3 +996,20 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
   21%,75% {transform:scale(1.05);opacity:1}
 }
 @media(pointer:coarse){#busy button {min-height:42px}}
+
+.opening-guide, .opening-question, .opening-note { display:grid; gap:12px; min-width:0 }
+.opening-guide small, .opening-note small { display:block; line-height:1.45 }
+.opening-guide > div > strong + small { margin-top:4px }
+.opening-question, .opening-note { padding:16px; border-radius:12px; background:#eef7f5; gap:6px; color:#102c3b }
+.opening-question:focus { outline:none }
+.opening-question p, .opening-note ul { margin:0 }
+.opening-question .row { margin-top:6px; flex-wrap:wrap }
+.opening-question button { height:auto; white-space:normal; text-align:left }
+.opening-guide .balance-line { gap:8px; flex-wrap:wrap }
+.opening-guide .balance-line > span { flex:1 1 190px }
+.opening-advanced { padding-top:10px; border-top:1px solid #d5e4e3 }
+.opening-advanced[open] > summary { margin-bottom:10px }
+.opening-note { margin:8px 0 12px; background:#fff6e5 }
+.opening-totals > summary, .opening-advanced > summary { cursor:pointer; font-weight:650; color:var(--green); font-size:13px }
+.opening-totals .balance-line, .opening-answers .balance-line { padding-block:8px }
+.opening-guide > .row { flex-wrap:wrap }

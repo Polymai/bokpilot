@@ -27,6 +27,8 @@ function extraTasks(checks) {
       tasks.push(['registers/customer', 'Lägg till första kunden', 'Kunder']);
     if (!data('documents').length) tasks.push(['out', 'Ladda upp ett kvitto', 'Inköp & utlägg']);
   }
+  const reminder=openingReminder();
+  if(reminder)tasks.unshift(['settings/years','Vid årets början · '+S.year,reminder]);
   return tasks;
 }
 function taskCount() {

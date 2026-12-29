@@ -1,4 +1,4 @@
-// Opening balances belong to one company and one year. Files and drafts stay temporary.
+// Opening balances belong to one company and one year. The PDF stays on this device.
 function openingLock(){
   const y=data('years').find(r=>r.year===S.year);
   if(!y || y.closed || data('periods').some(r=>r.month===S.year+'-01' && r.locked)) return 'Perioden är stängd.';
@@ -12,6 +12,10 @@ function openingSettings(){
   const proof=saved ? openingEvidence(saved) : '';
   const review=proof.includes('data-opening-evidence');
   const current=data('openings').filter(o=>o.year===year);
+  const previous=storedOpening();
+  if(previous && (!S.openingView || S.openingView.w!==S.w || S.openingView.year!==year ||
+      (S.openingView.mode==='guide' && S.openingView.revision!==previous.revision)))S.openingView=resumeOpening(previous);
+  if(!previous && S.openingView?.mode==='guide')S.openingView=null;
   const draft=S.openingView;
   const mode=draft?.w===S.w && draft.year===year ? draft.mode : '';
   const choice=(id,ic,title,sub)=>'<button type="button" class="opening-choice" data-do="chooseOpening" data-id="'+id+'">'+
@@ -22,19 +26,21 @@ function openingSettings(){
   let body='';
   if(current.length)body=table(['Konto','Saldo'],current.map(o=>[link('reports/ledger/'+o.account,o.account+' · '+(data('accounts').find(a=>a.code===o.account)?.name||'')),numberCell(o.amount)]));
   else if(!book())body=empty('Inga registrerade saldon.');
-  else if(lock)body=empty(lock);
+  else if(lock)body=empty(lock)+(previous?guideOpening(resumeOpening(previous),true):'');
+  else if(mode==='guide')body=guideOpening(draft);
+  else if(mode==='methods')body=btn('chooseOpening','Tillbaka till sparade svar','','quiet','ArrowLeft')+'<div class="opening-list">'+list+'</div>';
   else if(mode){
     body=btn('chooseOpening','Tillbaka','','quiet','ArrowLeft');
     if(mode==='sie')body+=formBox('openingSie',field('file','SIE-fil för '+(year-1)+' eller '+year,'','file','accept=".se,.si,.sie,.se1,.se2,.se3,.se4" required')+
       '<small>Endast saldon läses in. Filen stannar på datorn.</small>','Kontrollera fil');
     if(mode==='pdf')body+=(review?row(btn('openingSaved','Använd sparade belopp','','','Sparkles')):'')+
       formBox('openingPdf',field('statement','Årsredovisning för '+(year-1),'','file','accept=".pdf" required')+
-        '<small>PDF med en beloppskolumn i hela kronor. Bara posternas namn och kontoplanen delas med OpenAI.</small>','Läs in och föreslå konton');
+        '<small>PDF:en stannar på datorn. OpenAI får posternas namn och kontoplanen. Belopp, förslag och svar sparas för företaget.</small>','Läs in årsredovisning');
     if(mode==='review')body+=openingReview(draft);
   } else body='<div class="opening-list">'+list+'</div>';
-  if(proof && mode!=='review')body+='<details class="opening-source"><summary>Visa underlag från '+(year-1)+'</summary>'+proof+'</details>';
+  if(proof && mode!=='review' && mode!=='guide')body+='<details class="opening-source"><summary>Visa underlag från '+(year-1)+'</summary>'+proof+'</details>';
   return '<div class="opening-settings">'+row(link('settings','Mitt företag','ArrowLeft'))+
-    panel('Ingående balanser '+year,body,badge(current.length?'Registrerade':lock?'Låst':mode==='review'?'Ej bokfört':review?'Förslag · ej bokfört':'Ej registrerade'))+'</div>';
+    panel('Ingående balanser '+year,body,badge(current.length?'Registrerade':lock?'Låst':mode==='guide'?'Sparat · Inget bokfört':mode==='review'?'Ej bokfört':review?'Förslag · ej bokfört':'Ej registrerade'))+'</div>';
 }
 actions.chooseOpening=mode=>{
   if(!book() || openingLock())throw Error('Kontrollera behörighet och räkenskapsår.');
@@ -65,34 +71,35 @@ function statementProposal(r,code,accounts,form){
     (fallback===code || alternatives?.test(code)) && accounts.some(a=>a.code===code);
   return {...r,account:suggested?code:fallback,proposedName:name,standard:!suggested};
 }
-function openingReview(d){
+function openingReview(d,locked=false){
   const accounts=data('accounts'), groups=d.rows.filter(r=>r.group).length;
   return '<div class="balance-review"><div class="row">'+badge(d.source)+
     '<strong>'+esc(groups?'Kontrollera fördelningen av '+groups+(groups===1?' samlingspost':' samlingsposter'):'Kontrollera saldona')+'</strong></div>'+
     (d.warning?'<p role="status">'+esc(d.warning)+'</p>':'')+
     d.rows.map(r=>{
       const match=accounts.find(a=>a.code===r.account);
-      const add=!match && r.proposedName ? btn('addOpeningAccount','Lägg till konto '+r.account,r.account,'quiet','Plus'):'';
+      const add=!locked && !match && r.proposedName ? btn('addOpeningAccount','Lägg till konto '+r.account,r.account,'quiet','Plus'):'';
       return '<div class="balance-line"><span>'+esc(r.label)+
         (r.group?' '+badge('Samlingspost'):'')+
         '<small>'+esc(r.account+' · '+(match?.name||r.proposedName||r.label))+'</small>'+add+
         '</span><b>'+money(r.amount)+'</b></div>';
     }).join('')+
     '<small>Plus är debet, minus är kredit. Inget har bokförts.</small>'+
-    row(btn('reviewOpening','Granska och fördela','','primary'))+'</div>';
+    (locked?'':row(btn('reviewOpening','Granska och fördela','','primary')))+'</div>';
 }
 actions.addOpeningAccount=async (code,el)=>{
   const d=S.openingView;
-  if(!currentOpening(d) || d.mode!=='review')return;
+  if(!currentOpening(d) || !['review','guide'].includes(d.mode))return;
   const r=d.rows.find(x=>x.account===code && x.proposedName);
   if(!r || data('accounts').some(a=>a.code===code))return;
-  const proposal=statementProposal(r,null,[],data('years').find(y=>y.year===d.year)?.legal_form);
+  const form=data('years').find(y=>y.year===d.year)?.legal_form;
+  const proposal=guidedProposal(statementProposal(r,null,[],form),d.answers||{},form);
   if(code!==proposal.account || r.proposedName!==proposal.proposedName)throw Error('Kontrollera kontoförslaget.');
   await commit('account',{code,name:proposal.proposedName,vat_code:''},requestId(el));
 };
 actions.reviewOpening=()=>{
   const d=S.openingView;
-  if(currentOpening(d) && d.mode==='review')showJournal('opening',d.rows.map(r=>({
+  if(currentOpening(d) && ['review','guide'].includes(d.mode))showJournal('opening',d.rows.map(r=>({
     ...r, missing:!data('accounts').some(a=>a.code===r.account)
   })));
 };
@@ -135,8 +142,15 @@ forms.openingSie=async p=>{
   S.openingView={...d,mode:'review',source:'SIE',rows};
   render();
 };
-async function readOpeningRows(d,rows){
-  if(!currentOpening(d))return;
+async function readOpeningRows(d,rows,hash,replaceRevision){
+  if(!currentOpening(d) || S.busy.signal.aborted)return;
+  const prior=storedOpening();
+  if(prior?.body.source===hash){S.openingView=resumeOpening(prior);render();return;}
+  if(prior && replaceRevision===undefined)return confirmAction('Byt årsredovisning',
+    'Sparade belopp, förslag och svar för '+d.year+' ersätts. Ingen bokföring ändras.',async()=>{
+      $('#modal').close();
+      await readOpeningRows(d,rows,hash,prior.revision);
+    });
   if(!rows.length || total(rows,x=>x.amount)!==0)throw Error('Kontrollera beloppen i årsredovisningen.');
   $('#busy strong').textContent='Föreslår konton för '+rows.length+' balansposter…';
   const signal=S.busy.signal;
@@ -148,11 +162,8 @@ async function readOpeningRows(d,rows){
   if(!currentOpening(d) || signal.aborted)return;
   const accounts=data('accounts'), form=data('years').find(y=>y.year===d.year)?.legal_form;
   rows=rows.map((r,i)=>statementProposal(r,codes[i],accounts,form));
-  const standard=rows.filter(r=>r.standard).length;
-  const source=standard===rows.length?'Standardförslag':standard?'AI- och standardförslag':'AI-förslag';
-  const warning=codes.length?'':'AI-förslag saknas. Visar standardkonton.';
-  S.openingView={...d,mode:'review',source,warning,rows};
-  render();
+  await persistOpening(d,{source:hash,answers:{},rows:rows.map(({key,amount,account,standard})=>
+    ({key,amount,account,standard}))},replaceRevision??0);
 }
 forms.openingPdf=async p=>{
   const d=S.openingView, org=company().org, signal=S.busy.signal;
@@ -161,12 +172,12 @@ forms.openingPdf=async p=>{
   signal.throwIfAborted();
   const rows=await annualRows(p.statement,org,d.year);
   signal.throwIfAborted();
-  await readOpeningRows(d,rows);
+  await readOpeningRows(d,rows,await hashBytes(await p.statement.arrayBuffer()));
 };
 actions.openingSaved=async()=>{
   const d=S.openingView, saved=startReport(), signal=S.busy.signal;
   if(!currentOpening(d)||!openingEvidence(saved).includes('data-opening-evidence'))return;
   const {savedRows}=await import('../api/history.mjs?v=2.15.2');
   signal.throwIfAborted();
-  await readOpeningRows(d,savedRows(saved.openingDraft.amounts));
+  await readOpeningRows(d,savedRows(saved.openingDraft.amounts),await hashBytes(new TextEncoder().encode(JSON.stringify(saved.openingDraft.amounts))));
 };

@@ -70,7 +70,7 @@ async function refresh(first = false) {
     'imports',
     'matches',
     'bank_rows',
-    ...(book() ? ['bank_suggestions','history_reviews'] : []),
+    ...(book() ? ['bank_suggestions','history_reviews','opening_drafts'] : []),
     'stripe_rows',
     'stripe_invoices',
     'plans_finance',
