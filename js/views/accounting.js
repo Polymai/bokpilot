@@ -11,7 +11,8 @@ function voucherList(list) {
   );
 }
 function entryLine(x = {}) {
-  return `<fieldset class="entry">${x.label?'<legend>'+esc(x.label)+'</legend>':''}${select('account', 'Konto', x.opening ? [['','Välj balanskonto'],...accountOptions().filter(([code])=>/^[12]/.test(code))] : accountOptions(), x.account)}${amount('debit', 'Debet', x.amount > 0 ? x.amount / 100 : '', 'min="0"')}${amount('credit', 'Kredit', x.amount < 0 ? -x.amount / 100 : '', 'min="0"')}${btn('remove', 'Ta bort', '', 'quiet')}</fieldset>`;
+  const hint=x.missing?x.account+' · Lägg till i förslaget eller byt konto':'Välj balanskonto';
+  return `<fieldset class="entry">${x.label?'<legend>'+esc(x.label)+(x.group?' · Kontrollera fördelning':'')+'</legend>':''}${select('account', 'Konto', x.opening ? [['',hint],...accountOptions().filter(([code])=>/^[12]/.test(code))] : accountOptions(), x.account)}${amount('debit', 'Debet', x.amount > 0 ? x.amount / 100 : '', 'min="0"')}${amount('credit', 'Kredit', x.amount < 0 ? -x.amount / 100 : '', 'min="0"')}${btn('remove', 'Ta bort', '', 'quiet')}</fieldset>`;
 }
 actions.journal = (type) => showJournal(type);
 function showJournal(type, balances) {

@@ -297,7 +297,7 @@ const openingLabels=[
 ];
 export function savedRows(values){
   return openingLabels.filter(([k])=>Number.isSafeInteger(values[k]) && values[k]!==0)
-    .map(([k,label,side,group])=>({label,side,group:!!group,amount:values[k]*(side==='1'?1:-1)}));
+    .map(([k,label,side,group])=>({key:k,label,side,group:!!group,amount:values[k]*(side==='1'?1:-1)}));
 }
 export async function annualRows(file,organization,startYear){
   requireValue(file?.size && file.size<=15e6 && /\.pdf$/i.test(file.name),'Välj en PDF på högst 15 MB.');
