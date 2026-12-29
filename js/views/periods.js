@@ -156,3 +156,53 @@ actions.installment = (id) => {
     commit('installment', { id, completed: x.completed }, id + ':' + x.completed),
   );
 };
+
+// Imported statements are read-only sources. Only real fiscal years can become S.year.
+function previousStatements(){
+  const years=data('years').filter(y=>y.workspace_id===S.w);
+  const known=new Set(years.map(y=>y.year));
+  const sources=[];
+  for(const next of years){
+    const year=next.year-1;
+    if(known.has(year))continue;
+    const end=year+'-12-31';
+    const balances=data('openings').filter(o=>o.workspace_id===S.w && o.year===next.year);
+    const start=next.sie_prior_start?.slice(0,10);
+    const receipt=data('analyses').find(a=>a.workspace_id===S.w && a.actor===S.session.user.id &&
+      a.model==='bokpilot-rules-v1' && a.result?.intent==='sie-review' &&
+      a.result.source==='UB' && a.result.year===next.year);
+    if(balances.length && (start || receipt)){
+      const range=start && start.slice(0,4)!==String(year)?start.slice(0,4)+'–'+year:String(year);
+      sources.push({year,label:range+' · Bokslut',start,end,next,balances});
+      continue;
+    }
+    const draft=book() && data('opening_drafts').find(d=>d.workspace_id===S.w && d.year===next.year);
+    if(draft?.body?.rows?.length)sources.push({year,label:year+' · Årsredovisning',end,next,draft});
+  }
+  return sources.sort((a,b)=>b.year-a.year);
+}
+views.yearEnd=()=>{
+  const past=previousStatements().find(s=>String(s.year)===S.param);
+  const back=link('dashboard','Till översikten för '+S.year,'ArrowLeft');
+  if(!past)return back+empty('Det finns inget sparat bokslutsunderlag för det här året.');
+  const {start,end,next,balances,draft}=past;
+  const rows=balances?balances.slice().sort((a,b)=>a.account.localeCompare(b.account)).map(o=>({
+    label:o.account+' · '+(next.sie_chart?.[o.account] || data('accounts').find(a=>a.code===o.account)?.name || 'Konto'),
+    side:o.account[0],amount:o.amount
+  })):draft.body.rows.map(r=>({
+    label:r.key==='cash'?'Kassa och bank':statementAccounts[r.key]?.[1]||r.key,
+    side:statementAccounts[r.key]?.[0][0],amount:r.amount
+  }));
+  const section=(side,title)=>{
+    const entries=rows.filter(r=>r.side===side);
+    const sign=side==='1'?1:-1;
+    const line=(name,value)=>'<div class="balance-line"><span>'+esc(name).replaceAll('/','/<wbr>')+'</span><b>'+money(sign*value||0)+'</b></div>';
+    return '<section><h3>'+title+'</h3>'+entries.map(r=>line(r.label,r.amount)).join('')+
+      line('Summa',total(entries,r=>r.amount))+'</section>';
+  };
+  return back+panel(balances?'Bokslut '+(start?start+' – ':'')+end:'Årsredovisning '+past.year,
+    '<p>'+(balances?'Saldon från SIE-filen som fördes över till '+next.year+'. Här visas bara saldon.':
+      'Belopp från den inlästa balansräkningen per '+end+'.')+'</p>'+
+    '<div class="past-balances">'+section('1','Tillgångar')+section('2','Eget kapital och skulder')+'</div>',
+    badge('Läsvy'));
+};

@@ -21,7 +21,7 @@ function openingSettings(){
   const choice=(id,ic,title,sub)=>'<button type="button" class="opening-choice" data-do="chooseOpening" data-id="'+id+'">'+
     icon(ic)+'<span><strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small></span>'+icon('ChevronRight')+'</button>';
   const list=choice('sie','Upload','Importera SIE-fil','Från tidigare bokföring.')+
-    choice('pdf','Sparkles','Läs in årsredovisning med AI','Få kontoförslag från en PDF.')+
+    choice('pdf','Sparkles','Läs in årsredovisning med AI','Läs in belopp och svara på enkla frågor.')+
     choice('manual','Pencil','Ange manuellt','Fyll i belopp per konto.');
   let body='';
   if(current.length)body=table(['Konto','Saldo'],current.map(o=>[link('reports/ledger/'+o.account,o.account+' · '+(data('accounts').find(a=>a.code===o.account)?.name||'')),numberCell(o.amount)]));
@@ -40,7 +40,7 @@ function openingSettings(){
   } else body='<div class="opening-list">'+list+'</div>';
   if(proof && mode!=='review' && mode!=='guide')body+='<details class="opening-source"><summary>Visa underlag från '+(year-1)+'</summary>'+proof+'</details>';
   return '<div class="opening-settings">'+row(link('settings','Mitt företag','ArrowLeft'))+
-    panel('Ingående balanser '+year,body,badge(current.length?'Registrerade':lock?'Låst':mode==='guide'?'Sparat · Inget bokfört':mode==='review'?'Ej bokfört':review?'Förslag · ej bokfört':'Ej registrerade'))+'</div>';
+    (current.length?sieReportPanel():'')+panel('Ingående balanser '+year,body,badge(current.length?'Registrerade':lock?'Låst':mode==='guide'?'Sparat · Inget bokfört':mode==='review'?'Ej bokfört':review?'Förslag · ej bokfört':'Ej registrerade'))+'</div>';
 }
 actions.chooseOpening=mode=>{
   if(!book() || openingLock())throw Error('Kontrollera behörighet och räkenskapsår.');
@@ -72,20 +72,20 @@ function statementProposal(r,code,accounts,form){
   return {...r,account:suggested?code:fallback,proposedName:name,standard:!suggested};
 }
 function openingReview(d,locked=false){
-  const accounts=data('accounts'), groups=d.rows.filter(r=>r.group).length;
+  const accounts=data('accounts'), guide=d.mode==='guide', groups=guide?openingIssues(d).filter(q=>q.needsMore).length:0;
+  const lines=guide?openingLines(d):d.rows;
   return '<div class="balance-review"><div class="row">'+badge(d.source)+
-    '<strong>'+esc(groups?'Kontrollera fördelningen av '+groups+(groups===1?' samlingspost':' samlingsposter'):'Kontrollera saldona')+'</strong></div>'+
+    '<strong>'+esc(groups?groups+(groups===1?' del återstår':' delar återstår'):guide?'Dina kontoförslag':'Kontrollera saldona')+'</strong></div>'+
     (d.warning?'<p role="status">'+esc(d.warning)+'</p>':'')+
-    d.rows.map(r=>{
+    lines.map(r=>{
       const match=accounts.find(a=>a.code===r.account);
-      const add=!locked && !match && r.proposedName ? btn('addOpeningAccount','Lägg till konto '+r.account,r.account,'quiet','Plus'):'';
+      const add=!locked && !match && r.proposedName && !(guide && r.key==='cash' && d.split) ? btn('addOpeningAccount','Lägg till konto '+r.account,r.account,'quiet','Plus'):'';
       return '<div class="balance-line"><span>'+esc(r.label)+
-        (r.group?' '+badge('Samlingspost'):'')+
         '<small>'+esc(r.account+' · '+(match?.name||r.proposedName||r.label))+'</small>'+add+
         '</span><b>'+money(r.amount)+'</b></div>';
     }).join('')+
     '<small>Plus är debet, minus är kredit. Inget har bokförts.</small>'+
-    (locked?'':row(btn('reviewOpening','Granska och fördela','','primary')))+'</div>';
+    (locked?'':row(btn('reviewOpening',guide?'Redigera manuellt':'Granska och fördela','',guide?'quiet':'primary')))+'</div>';
 }
 actions.addOpeningAccount=async (code,el)=>{
   const d=S.openingView;
@@ -99,7 +99,7 @@ actions.addOpeningAccount=async (code,el)=>{
 };
 actions.reviewOpening=()=>{
   const d=S.openingView;
-  if(currentOpening(d) && ['review','guide'].includes(d.mode))showJournal('opening',d.rows.map(r=>({
+  if(currentOpening(d) && ['review','guide'].includes(d.mode))showJournal('opening',(d.mode==='guide'?openingLines(d):d.rows).map(r=>({
     ...r, missing:!data('accounts').some(a=>a.code===r.account)
   })));
 };
@@ -130,18 +130,16 @@ function sieBalances(text,year,org,accounts){
   if(!rows.length || total(rows,x=>x.amount)!==0)throw Error('Saldon saknas eller balanserar inte.');
   return rows;
 }
-forms.openingSie=async p=>{
+forms.openingSie=async p=>checkSieFile(async()=>{
   const d=S.openingView;
   if(!currentOpening(d))return;
   if(p.file.size>6000000)throw Error('Max 6 MB.');
   const signal=S.busy.signal;
-  const text=await p.file.text();
+  const text=await readSieSource(p.file);
   signal.throwIfAborted();
   if(!currentOpening(d))return;
-  const rows=sieBalances(text,d.year,company().org,data('accounts'));
-  S.openingView={...d,mode:'review',source:'SIE',rows};
-  render();
-};
+  previousSie(text,true);
+});
 async function readOpeningRows(d,rows,hash,replaceRevision){
   if(!currentOpening(d) || S.busy.signal.aborted)return;
   const prior=storedOpening();
@@ -168,7 +166,7 @@ async function readOpeningRows(d,rows,hash,replaceRevision){
 forms.openingPdf=async p=>{
   const d=S.openingView, org=company().org, signal=S.busy.signal;
   if(!currentOpening(d))return;
-  const {annualRows}=await import('../api/history.mjs?v=2.15.2');
+  const {annualRows}=await import('../api/history.mjs?v=2.17.0');
   signal.throwIfAborted();
   const rows=await annualRows(p.statement,org,d.year);
   signal.throwIfAborted();

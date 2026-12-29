@@ -26,7 +26,7 @@ function resumeOpening(saved){
     return guidedProposal({...r,standard:standard || r.standard},answers,form);
   });
   const defaults=normalized.filter(x=>x.standard).length;
-  return {w:saved.workspace_id,year:saved.year,mode:'guide',hash:source,revision:saved.revision,rows:normalized,answers,
+  return {w:saved.workspace_id,year:saved.year,mode:'guide',hash:source,revision:saved.revision,rows:normalized,answers,split:saved.body.split,
     source:defaults===rows.length?'Standardförslag':defaults?'AI- och standardförslag':'AI-förslag'};
 }
 function openingEvidenceFor(row,year){
@@ -43,7 +43,7 @@ function openingEvidenceFor(row,year){
       const diff=row.amount-values[0];
       evidence.push({text:'Kontoutdraget tyder på '+money(values[0])+' vid årsskiftet. '+
         (diff?'Skillnad mot årsredovisningen: '+money(Math.abs(diff))+'.':'Det stämmer med beloppet i årsredovisningen.'),
-        path:'bank/'+(last.length===1?last[0]:next[0]).id, conflict:Math.abs(diff)>=50});
+        balance:values[0],path:'bank/'+(last.length===1?last[0]:next[0]).id, conflict:Math.abs(diff)>=50});
     }else if(bank.length)evidence.push({text:'Bankraderna visar inget entydigt saldo vid årsskiftet.',path:'bank',conflict:true});
     if(!bank.length && recent.length){
       const day=recent.filter(b=>b.day>=first).map(b=>b.day).sort()[0] || recent.map(b=>b.day).sort().at(-1);
@@ -79,7 +79,7 @@ function openingIssues(d){
     const answer=choices.find(([id])=>id===d.answers[r.key]);
     const evidence=openingEvidenceFor(r,d.year);
     const needsMore=!answer || (r.key==='otherLiabilities' && answer[0]==='personal' && r.account!=='2893') || (r.key==='loans' && answer[0]==='no') || ['unknown','mixed','other'].includes(answer[0]) ||
-      (r.key==='cash' && (answer[0]==='yes' || evidence.some(x=>x.conflict))) ||
+      (r.key==='cash' && (answer[0]==='yes' ? !d.split || evidence.some(x=>x.balance!==undefined && x.balance!==d.split.bank) : evidence.some(x=>x.conflict))) ||
       (['equipment','otherReceivables','stock','prepaid'].includes(r.key) && answer[0]===(r.key==='equipment'?'yes':'no'));
     return {...r,label,question,choices,help,answer,evidence,needsMore};
   });
@@ -89,6 +89,8 @@ function openingReminder(){
   if(!saved)return '';
   const issues=openingIssues(resumeOpening(saved)).filter(q=>q.needsMore);
   const hits=issues.filter(q=>q.evidence.length).length;
+  if(issues.length===1 && issues[0].key==='cash' && issues[0].answer?.[0]==='yes')
+    return 'Kontrollera fördelningen mellan kontona · Inte bokfört';
   return (issues.length ? issues.length===1?'1 fråga kvar':issues.length+' frågor kvar' : 'Svaren är sparade')+
     (hits?' · Underlag att kontrollera':'')+' · Inte bokfört';
 }
@@ -107,6 +109,8 @@ function guidedProposal(r,answers,form){
   if(r.key==='otherLiabilities' && choice==='personal' && form==='ab')proposal=['2893','Skuld till närstående'];
   if(r.key==='otherLiabilities' && choice==='supplier')proposal=['2440','Leverantörsskulder'];
   if(r.key==='accruals' && choice==='advance')proposal=['2970','Förutbetalda intäkter'];
+  if(r.key==='cash' && choice==='no')proposal=['1930','Företagskonto'];
+  if(r.key==='stock' && choice==='yes')proposal=['1460','Lager av handelsvaror'];
   if(r.key==='loans' && choice==='yes')proposal=['2410','Kortfristiga låneskulder till kreditinstitut'];
   return proposal?{...r,account:proposal[0],proposedName:proposal[1],standard:true}:r;
 }
@@ -135,7 +139,9 @@ actions.answerOpening=async id=>{
   if(!currentOpening(d) || d.mode!=='guide' || !saved || d.revision!==saved.revision)return;
   const q=openingIssues(d).find(r=>r.key===key);
   if(!q?.choices.some(([choice])=>answer===choice))return;
-  await persistOpening(d,{...saved.body,answers:{...d.answers,[key]:answer}},d.revision);
+  const payload={...saved.body,answers:{...d.answers,[key]:answer}};
+  if(key==='cash' && answer!=='yes')delete payload.split;
+  await persistOpening(d,payload,d.revision);
   $('.opening-question')?.focus();
 };
 function guideOpening(d,locked=false){
@@ -151,20 +157,22 @@ function guideOpening(d,locked=false){
   const answered=issues.filter(q=>q!==current && (q.answer || locked));
   const summary=answered.length?'<div class="opening-answers">'+answered.map(q=>
     '<div class="balance-line"><span>'+esc(q.label)+' · '+money(Math.abs(q.amount))+
-    '<small>'+esc(q.answer?.[1]||'Ej besvarad')+(q.needsMore?' · Behöver följas upp':'')+'</small>'+evidence(q)+'</span>'+
+    '<small>'+esc(q.answer?.[1]||'Ej besvarad')+(q.needsMore?(q.key==='cash' && q.answer?.[0]==='yes'?' · Kontrollera saldona':' · Behöver följas upp'):'')+'</small>'+evidence(q)+'</span>'+
     (locked?'':btn('editOpening','Ändra svar',q.key,'quiet'))+'</div>').join('')+'</div>':'';
   const names={receivables:'Pengar att få från kunder',suppliers:'Obetalda leverantörsfakturor',taxLiabilities:'Skatt att betala',
     retained:'Sparat resultat från tidigare år',shareCapital:'Aktiekapital',result:'Årets resultat'};
   const amounts='<details class="opening-totals"><summary>Visa alla '+d.rows.length+' belopp</summary>'+
     d.rows.map(r=>'<div class="balance-line"><span>'+esc(names[r.key]||r.label)+'</span><b>'+
       money(r.side==='1'?r.amount:-r.amount)+'</b></div>').join('')+'</details>';
+  if(!locked && !current && d.answers.cash==='yes')queueMicrotask(()=>{
+    const form=$('form[data-form=openingSplit]');
+    if(form && currentOpening(d))openingSplitStatus(form);
+  });
   return '<div class="opening-guide">'+
     '<div><strong>Årsredovisning '+(d.year-1)+'</strong><small>'+d.rows.length+' belopp inlästa. Summorna stämmer överens, '+
       money(total(d.rows.filter(x=>x.side==='1'),x=>x.amount))+'.</small></div>'+
     amounts+question+summary+
-    (!locked?'<small>'+(remaining.length?'Du kan fortsätta nu. Frågor som återstår finns under Att göra. ':'Dina svar är sparade. ')+
-      'Beloppen måste registreras innan du bokför årets första händelse.</small>'+
-      row(link('dashboard','Fortsätt till '+d.year,'ArrowRight','button primary'),btn('chooseOpening','Byt underlag','methods','quiet')):'')+
+    (locked?'':openingNext(d,current,remaining))+
     '<details class="opening-advanced"><summary>Avancerat · Kontoförslag</summary>'+
     (remaining.length?'<small>Kontrollera de öppna frågorna och fördela beloppen innan du registrerar dem.</small>':'')+
     openingReview(d,locked)+'</details></div>';

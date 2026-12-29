@@ -1013,3 +1013,12 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
 .opening-totals > summary, .opening-advanced > summary { cursor:pointer; font-weight:650; color:var(--green); font-size:13px }
 .opening-totals .balance-line, .opening-answers .balance-line { padding-block:8px }
 .opening-guide > .row { flex-wrap:wrap }
+
+.opening-amounts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr)); gap:10px }
+.opening-amounts label, .opening-amounts input { min-width:0; width:100% }
+.opening-question output { font-size:13px; line-height:1.45 }
+.opening-question form { margin-top:5px }
+.opening-guide .opening-note button { justify-self:start }
+[data-form=confirmOpening] .balance-line { flex-wrap:wrap }
+[data-form=confirmOpening] .balance-line span { flex:1 1 165px }
+[data-form=confirmOpening] small { display:block }

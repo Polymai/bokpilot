@@ -12,7 +12,7 @@ function voucherList(list) {
 }
 function entryLine(x = {}) {
   const hint=x.missing?x.account+' · Lägg till i förslaget eller byt konto':'Välj balanskonto';
-  return `<fieldset class="entry">${x.label?'<legend>'+esc(x.label)+(x.group?' · Kontrollera fördelning':'')+'</legend>':''}${select('account', 'Konto', x.opening ? [['',hint],...accountOptions().filter(([code])=>/^[12]/.test(code))] : accountOptions(), x.account)}${amount('debit', 'Debet', x.amount > 0 ? x.amount / 100 : '', 'min="0"')}${amount('credit', 'Kredit', x.amount < 0 ? -x.amount / 100 : '', 'min="0"')}${btn('remove', 'Ta bort', '', 'quiet')}</fieldset>`;
+  return `<fieldset class="entry">${x.label?'<legend>'+esc(x.label)+(x.group?' · Kontrollera fördelning':'')+'</legend>':''}${select('account', 'Konto', x.opening ? [['',hint],...accountOptions().filter(([code])=>/^[12]/.test(code))] : accountOptions(), x.account)}${amount('debit', 'Debet', x.amount > 0 ? x.amount / 100 : '', 'min="0"')}${amount('credit', 'Kredit', x.amount < 0 ? -x.amount / 100 : '', 'min="0"')}${btn('remove', 'Ta bort', '', 'quiet')}${accountFinder(x.opening?'12':'12345678')}</fieldset>`;
 }
 actions.journal = (type) => showJournal(type);
 function showJournal(type, balances) {
@@ -64,7 +64,7 @@ changes.template = (el) => {
 };
 function readEntries() {
   return $$('#modal .entry').map((el) => {
-    let [d, c] = $$('input', el).map((a) => ore(a.value || 0));
+    let [d, c] = $$('input[name=debit],input[name=credit]', el).map((a) => ore(a.value || 0));
     if (d && c) throw Error('Ange debet eller kredit.');
     return { account: $('select', el).value, amount: d - c };
   });
@@ -135,16 +135,7 @@ views.accounting = () => {
       ),
       book() ? btn('journal', 'Ny verifikation', 'manual', 'primary', 'Plus') : '',
     ) +
-    panel(
-      'Kontoplan',
-      table(
-        ['Konto', 'Namn', 'Momskod'],
-        data('accounts')
-          .sort((a, b) => a.code.localeCompare(b.code))
-          .map((a) => [a.code, esc(a.name), esc(a.vat_code)]),
-      ),
-      book() ? btn('account', 'Nytt konto') : '',
-    )
+    row(link('accounts','Kontoplan','BookOpen'),link('accounts/bas','Sök i BAS 2026','Search'))
   );
 };
 actions.account = () =>

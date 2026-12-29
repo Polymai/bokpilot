@@ -333,3 +333,24 @@ export function parseAnnualRows(raw,org,startYear){
   }
   return rows;
 }
+
+// Read December closing figures locally. Never infer one account from the remainder.
+export async function openingStatements(files,organization,year){
+  requireValue(files.length>=1 && files.length<=2,'Välj ett SEB-utdrag och/eller en Stripe-rapport.');
+  const result={};
+  for(const file of files){
+    requireValue(file.size && file.size<=15e6 && /[.]pdf$/i.test(file.name),'Välj en PDF på högst 15 MB.');
+    const text=await pdfText(new Uint8Array(await file.arrayBuffer()),15);
+    if(text.includes('Balance summary')){
+      requireValue(!('stripe' in result) && text.includes('Ending balance Dec 31, '+(year-1)+' UTC'),'Välj Stripes decemberutdrag för '+(year-1)+'.');
+      const s=stripe(text);
+      requireValue(s.period===year-1+'-12');
+      result.stripe=s.closing;
+    }else{
+      const b=bank(text,String(organization).replace(/[^0-9]/g,''));
+      requireValue(!('bank' in result) && b.end===year-1+'-12-31','Välj SEB:s decemberutdrag för '+(year-1)+'.');
+      result.bank=b.closing;
+    }
+  }
+  return result;
+}

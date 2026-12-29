@@ -35,6 +35,7 @@ const navSections = [
     ['settings', 'Mitt företag', 'Settings'],
     ['advanced', 'Avancerat', 'BookOpen', [
       ['accounting', 'Bokföring'],
+      ['accounts', 'Kontoplan'],
       ['periods', 'Perioder'],
       ['reports/ledger', 'Huvudbok'],
       ['reports/journal', 'Grundbok'],
@@ -57,7 +58,7 @@ function currentNavPath() {
 }
 function navigation() {
   const active = currentNavPath();
-  const count = taskCount();
+  const count = S.page==='yearEnd'?0:taskCount();
   let title = '';
   const item = ([path, label, glyph, children]) => {
     if (path === 'payroll' && !payroll()) return '';
@@ -74,8 +75,18 @@ function navigation() {
       text + counter + '</a>';
   };
   const html = navSections.map(section => section.map(item).join('')).join('<hr>');
-  return { html, title: S.page==='settings' && S.param==='years' ? 'Räkenskapsår' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
+  return { html, title: S.page==='yearEnd'?'Tidigare bokslut':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : S.page==='settings' && S.param==='years' ? 'Räkenskapsår' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
     payroll: 'Personal & löner' })[S.page] || title };
+}
+function yearPicker(){
+  const years=data('years').filter(y=>y.workspace_id===S.w).map(y=>y.year).sort((a,b)=>b-a);
+  const past=previousStatements().map(s=>['prior-'+s.year,s.label]);
+  const viewing=S.page==='yearEnd';
+  const value=viewing?'prior-'+S.param:S.year;
+  return '<select aria-label="Räkenskapsår" data-change="year" class="'+(viewing?'past-year':'')+'">'+
+    (viewing && !past.some(([key])=>key===value)?'<option disabled selected>Historik</option>':'')+
+    options(years,value)+(past.length?'<optgroup label="Tidigare bokslut">'+options(past,value)+'</optgroup>':'')+'</select>'+
+    (viewing?'':'<select aria-label="Period" data-change="month">'+options([['','Hela året'],...months.map((m,i)=>[String(i+1).padStart(2,'0'),m])],S.month)+'</select>');
 }
 function shell() {
   const { html, title } = navigation();
@@ -91,14 +102,8 @@ function shell() {
  ${btn('logout', 'Logga ut', '', 'quiet', 'LogOut')}</aside>
  <div class="workspace"><header><button type="button" class="mobile" data-do="menu" aria-label="Meny" aria-expanded="false" aria-controls="drawer">${icon('Menu')}</button>
  <strong>${esc(company().name)}</strong>
- <select aria-label="Räkenskapsår" data-change="year">${options(
-   data('years')
-     .map((y) => y.year)
-     .sort(),
-   S.year,
- )}</select>
- <select aria-label="Period" data-change="month">${options([['', 'Hela året'], ...months.map((m, i) => [String(i + 1).padStart(2, '0'), m])], S.month)}</select>
- </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', 'Benifex & Epassi', 'ArrowDownLeft', 'button'), link('editor', 'Ny faktura', 'Plus', 'button primary')) : ''}</div>${views[S.page]()}</main></div></div>`;
+ ${yearPicker()}
+ </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', 'Benifex & Epassi', 'ArrowDownLeft', 'button'), link('editor', 'Ny faktura', 'Plus', 'button primary')) : ''}</div>${views[S.page]()}</main></div></div>`;
 }
 actions.menu = () => {
   let el = $('.app-shell');
@@ -121,11 +126,20 @@ changes.company = async (el) => {
   go('dashboard');
 };
 changes.year = async (el) => {
+  if(el.value.startsWith('prior-')){
+    const past=previousStatements().find(s=>'prior-'+s.year===el.value);
+    if(past)go('yearEnd/'+past.year);
+    else render();
+    return;
+  }
+  if(!data('years').some(y=>y.workspace_id===S.w && y.year===+el.value))return render();
+  const fromHistory=S.page==='yearEnd';
   S.year = +el.value;
   S.openingView = null;
   S.sie = null;
   await loadReport();
-  render();
+  if(fromHistory && S.page==='yearEnd')go('dashboard');
+  else render();
 };
 changes.month = async (el) => {
   S.month = el.value;

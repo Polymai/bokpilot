@@ -1,6 +1,7 @@
 views.exchange = () =>
 
-  panel(
+  (S.param==='report'?sieReportPanel():'')+
+  (S.param==='start'?link('dashboard','Till översikten','ArrowLeft'):panel(
     'Exportera ' + period().join(' – '),
     book()
       ? row(
@@ -10,21 +11,26 @@ views.exchange = () =>
         ) +
           '<small>SIE gäller hela året. ZIP innehåller även originalfiler.</small>'
       : empty('Export kräver bokföringsbehörighet.'),
-  ) +
+  )) +
   (book()
     ? panel(
-        'Importera bokföring · SIE 4',
+        'Importera bokföring',
         formBox(
           'sie',
-          field('file', 'Bokföringsfil', '', 'file', 'accept=".se,.si,.sie" required'),
+          field('file', 'SIE-fil från din redovisningsbyrå eller ditt bokföringsprogram', '', 'file', 'accept=".se,.si,.sie,.se1,.se2,.se3,.se4" required')+
+          '<small>Välj bokslutet för '+(S.year-1)+' eller bokföringen för '+S.year+'.</small>',
           'Kontrollera fil',
-        ) + link('settings/years','Importera enbart ingående balanser','ArrowRight'),
+        ),
       )
     : '') +
-  (S.sie
+  (S.sie && S.sie.w===S.w && S.sie.year===S.year
     ? panel(
         'Granska SIE',
-        empty('Ingående saldon ' + S.sie.opening.length + ' · ' + S.sie.warnings.join(' ')) +
+        empty([S.sie.opening.length+' startsaldon',S.sie.vouchers.length+' verifikationer',
+          Object.keys(S.sie.chart).length+' konton från filen',Object.keys(S.sie.additions).length+' nya aktiva konton',
+          ...S.sie.warnings].join(' · ')) +
+          (S.sie.warnings.length?'<strong>Importen är stoppad. Inget har sparats.</strong>':
+            '<small>AI-ekonomen får bara antal och kategorier för att prioritera uppföljningen.</small>')+
           table(
             ['Nr', 'Datum', 'Text', 'Debet'],
             S.sie.vouchers.map((x) => [
@@ -37,15 +43,38 @@ views.exchange = () =>
         S.sie.warnings.length ? '' : btn('importSie', 'Godkänn import', '', 'primary'),
       )
     : '');
-forms.sie = async (p) => {
-  if (p.file.size > 6000000) throw Error('Filen är för stor.');
-  S.sie = await edge('sie', { file: await base64(p.file), year: S.year });
+forms.sie = async (p) => checkSieFile(async()=>{
+  const {w,year,page}=S, signal=S.busy.signal;
+  const current=()=>S.w===w && S.year===year && S.page===page && !signal.aborted;
+  if(S.sie){S.sie=null;render();}
+  const text=await readSieSource(p.file);
+  if(!current() || previousSie(text))return;
+  const ids=[...text.matchAll(/^[ \t]*#ORGNR[ \t]+"?(\d{6}-?\d{4})"?(?=\s|$)/gm)];
+  if(ids.length!==1 || ids[0][1].replace('-','')!==company().org.replace('-',''))throw Error('Kontrollera organisationsnumret i SIE-filen.');
+  const control=sieControl(text,'FULL');
+  const file=await base64(p.file);
+  if(!current())return;
+  const result=await edge('sie',{file,year});
+  if(!current())return;
+  const chart=Object.fromEntries(sieSourceAccounts(text));
+  const additions={};
+  result.warnings=result.warnings.filter(warning=>{
+    const code=/^Konto saknas ([1-8]\d{3})$/.exec(warning)?.[1];
+    if(!code)return true;
+    const label=chart[code]||(bas2026[code]?.length===1 && bas2026[code][0]);
+    if(!label)return true;
+    additions[code]=label;
+    return false;
+  });
+  S.sie={...result,w,year,chart,additions,control};
   render();
-};
+});
 actions.importSie = async (_, el) => {
-  await finance('sie', S.sie, requestId(el));
-  S.sie = null;
-  await reloadView();
+  if (!S.sie || S.sie.w!==S.w || S.sie.year!==S.year)throw Error('Kontrollera filen igen.');
+  const {w,...payload}=S.sie;
+  if(payload.warnings.length)throw Error('Kontrollera varningarna innan du importerar.');
+  const result=await finance('sie',payload,requestId(el));
+  await finishSieReview(result,w,payload.year,'exchange/report');
 };
 actions.archive = async (format, el) => {
   let r = await edge('export', { period: period(), format }, requestId(el));

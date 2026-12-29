@@ -228,7 +228,7 @@ function reviewBody(ordinary) {
                           'Konto',
                           [['', 'Välj konto'], ...accounts],
                           ai ? result.account : inflow ? '' : '5410',
-                        ) +
+                        ) + accountFinder(inflow?'3':'14567') +
                         '<label><input type="checkbox" required> Jag har kontrollerat betalning, belopp och kontering mot originalet</label>',
                       'Godkänn och registrera',
                       x.id,

@@ -201,10 +201,12 @@ views.assistant = () => {
         .map(([path, label, name]) => row(link(path, label), esc(name)))
         .join('') || empty('Inga öppna kontroller för perioden.'),
     );
+  if(book() && S.param==='sie')return sieReportPanel(true)||empty('Inga SIE-rapporter för '+S.year+'.');
   let answers = data('analyses')
     .filter((x) => !x.document_id && x.model !== 'bokpilot-rules-v1')
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return (
+    (sieReports().length?row(link('assistant/sie','SIE-rapporter för '+S.year,'ClipboardCheck','button')):'')+
     (book() ? (S.param === 'period' ? periodAutomation() + periodChecklist() : periodChecklist() + periodAutomation()) : '') +
     panel(
       'Vad vill du ha hjälp med?',
