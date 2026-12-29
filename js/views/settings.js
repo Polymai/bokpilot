@@ -89,6 +89,9 @@ function missingRuleSets(year) {
   return [!covers('BAS',String(year),String(year)) && 'BAS-kontoplan',
     !covers('SE',year+'-01-01',year+'-12-31') && 'svenskt regelunderlag'].filter(Boolean);
 }
+function firstFiscalStart() {
+  return String(company()?.first_fiscal_year_start || '').slice(0,10);
+}
 function yearProfilePanel() {
   const y=profileYear();
   if (!y) return panel('Företagsprofil',empty('Räkenskapsåret saknas. Kontrollera Perioder.')+link('periods','Till Perioder'));
@@ -104,6 +107,7 @@ function yearProfilePanel() {
       ' för hela året. Vissa åtgärder kan stoppas.</p>' : '';
   }).join('');
   return '<div class="year-profile">'+panel('Företagsprofil · '+y.year,
+    '<p class="row"><span>Första räkenskapsårets startdatum</span><strong>'+esc(firstFiscalStart() || 'Ej angivet')+'</strong></p>'+
     '<dl>'+labels.map(([label,value])=>line(label,value||'Ej angivet')).join('')+'</dl>'+
     '<div class="row">'+badge(count+' av '+labels.length+' uppgifter angivna')+
       (y.closed ? badge('Stängt år') : '')+
@@ -120,19 +124,26 @@ actions.yearProfile = id => {
     select(key,label,[['','Ej angivet'],...options],y[key]||'',''));
   dialog('Företagsprofil · '+y.year,formBox('yearProfile',
     '<strong>'+esc(company().name)+' · '+esc(company().org)+'</strong>'+
+    field('first_fiscal_year_start','Första räkenskapsårets startdatum',firstFiscalStart(),'date',
+      'max="'+Math.min(...data('years').map(r=>r.year))+'-12-31"')+
+    '<small>Gäller hela företaget. Ange datumet från den första årsredovisningen.</small>'+
     grid(fields[0],fields[3])+grid(fields[1],fields[2])+
-    '<small>Uppgifterna gäller bara det valda året. Lämna det du är osäker på tomt. Profilen ändrar inga bokningar, momsberäkningar eller löner.</small>',
+    '<small>De fyra valen gäller bara det valda året. Lämna det du är osäker på tomt. Profilen ändrar inga bokningar, momsberäkningar eller löner.</small>',
     'Spara profil',y.id));
   const f=$('#modal form');
   f.dataset.revision=String(y.profile_revision);
+  f.dataset.firstStart=firstFiscalStart();
   f.dataset.company=S.w;
 };
 forms.yearProfile = async (p,f) => {
   const y=profileYear(),w=S.w;
   if (!admin() || !y || y.closed || f.dataset.company!==w || y.id!==f.dataset.id)
     throw Error('Öppna profilen igen för valt företag och år.');
-  await finance('year-profile',{...p,year:y.year,profile_revision:Number(f.dataset.revision)},requestId(f));
+  await finance('year-profile',{...p,previous_fiscal_start:f.dataset.firstStart,year:y.year,profile_revision:Number(f.dataset.revision)},requestId(f));
   if (S.w!==w) return;
+  const companies=await loadCompanies();
+  if (S.w!==w) return;
+  S.companies=companies;
   await refresh();
   if (S.w!==w || S.year!==y.year || !f.isConnected) return;
   $('#modal').close();
