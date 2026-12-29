@@ -20,7 +20,7 @@ function explain(e) {
     return 'Kunde inte hämta eller spara uppgifterna. Kontrollera åtkomst och försök igen.';
   return t.slice(0, 230) || 'Försök igen.';
 }
-async function run(fn, msg = 'Arbetar…', timeout = 90000) {
+async function run(fn, msg = 'Arbetar…', timeout = 90000, importing = false) {
   if (S.busy) return;
   let busy = $('#busy'),
     modal = $('#modal'),
@@ -29,6 +29,7 @@ async function run(fn, msg = 'Arbetar…', timeout = 90000) {
   if (modal.open) modal.append(busy);
   else document.body.append(busy);
   $('strong', busy).textContent = msg;
+  busy.classList.toggle('importing', importing);
   busy.hidden = false;
   let timer = setTimeout(() => a.abort(), timeout);
   try {
@@ -50,6 +51,7 @@ async function run(fn, msg = 'Arbetar…', timeout = 90000) {
     clearTimeout(timer);
     S.busy = null;
     if (!S.leaving) busy.hidden = true;
+    busy.classList.remove('importing');
     document.body.append(busy);
   }
 }

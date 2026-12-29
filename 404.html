@@ -10,7 +10,7 @@
     <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/theme.css" />
     <link rel="stylesheet" href="css/layout.css?v=2.11.1" />
-    <link rel="stylesheet" href="css/components.css?v=2.15.0" />
+    <link rel="stylesheet" href="css/components.css?v=2.15.1" />
     <script defer src="data/stripeConfig.js"></script>
     <script defer src="data/supabaseConfig.js"></script>
     <script defer src="assets/supabase.js"></script>
@@ -26,8 +26,8 @@
     <script defer src="js/api/commerce.js?v=2.10.11"></script>
     <script defer src="js/api/reconciliation.js?v=2.10.2"></script>
     <script defer src="js/api/reports.js?v=2.7.0"></script>
-    <script defer src="js/format.js"></script>
-    <script defer src="js/ui/feedback.js"></script>
+    <script defer src="js/format.js?v=2.15.1"></script>
+    <script defer src="js/ui/feedback.js?v=2.15.1"></script>
     <script defer src="js/ui/table.js"></script>
     <script defer src="js/ui/charts.js"></script>
     <script defer src="js/views/auth.js"></script>
@@ -51,11 +51,11 @@
     <script defer src="js/views/planning.js"></script>
     <script defer src="js/views/closing.js"></script>
     <script defer src="js/views/history.js?v=2.15.0"></script>
-    <script defer src="js/views/opening.js?v=2.15.0"></script>
+    <script defer src="js/views/opening.js?v=2.15.1"></script>
     <script defer src="js/views/exchange.js?v=2.15.0"></script>
     <script defer src="js/views/payroll.js"></script>
     <script defer src="js/shell.js?v=2.15.0"></script>
-    <script defer src="js/main.js?v=2.15.0"></script>
+    <script defer src="js/main.js?v=2.15.1"></script>
   </head>
   <body>
     <div id="app">
@@ -64,10 +64,20 @@
     </div>
     <dialog id="modal" aria-labelledby="modal-title"></dialog>
     <div id="notice" role="alert" hidden></div>
-    <div id="busy" hidden role="status" aria-busy="true">
+    <div id="busy" hidden>
       <div class="panel">
         <div class="spinner"></div>
-        <strong></strong><button type="button" data-do="abort">Avbryt</button>
+        <svg class="import-scan" aria-hidden="true" viewBox="0 0 96 76" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="48" cy="38" r="36" fill="#ecf8f4"/>
+          <rect x="27" y="12" width="38" height="51" rx="5" transform="rotate(-10 46 37)" fill="#bce9dd" stroke="#77c5b2"/>
+          <path d="M37 10h19l12 12v37a5 5 0 0 1-5 5H37a5 5 0 0 1-5-5V15a5 5 0 0 1 5-5Z" fill="white" stroke="#08736a" stroke-width="1.7"/>
+          <path d="M56 10v9a3 3 0 0 0 3 3h9" fill="#caeee4" stroke="#08736a" stroke-width="1.7"/>
+          <path d="M40 23h8m-8 9h20m-20 7h20m-20 7h11m-11 8h20" stroke="#77ada8" stroke-width="2.5"/>
+          <g class="scan-line"><rect x="23" y="11" width="54" height="10" rx="5" fill="#58dfbf" opacity=".28"/>
+            <path d="M24 16h52" stroke="#008877" stroke-width="2.5"/></g>
+          <path class="scan-star" d="M77 26Q77 34 85 34Q77 34 77 42Q77 34 69 34Q77 34 77 26Z" fill="#008877" stroke="#008877"/>
+        </svg>
+        <strong role="status"></strong><button type="button" data-do="abort">Avbryt</button>
       </div>
     </div>
   </body>

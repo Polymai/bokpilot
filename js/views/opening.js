@@ -90,7 +90,9 @@ forms.openingSie=async p=>{
   const d=S.openingView;
   if(!currentOpening(d))return;
   if(p.file.size>6000000)throw Error('Max 6 MB.');
+  const signal=S.busy.signal;
   const text=await p.file.text();
+  signal.throwIfAborted();
   if(!currentOpening(d))return;
   const rows=sieBalances(text,d.year,company().org,data('accounts'));
   S.openingView={...d,mode:'review',source:'SIE',rows};
@@ -99,10 +101,12 @@ forms.openingSie=async p=>{
 async function readOpeningRows(d,rows){
   if(!currentOpening(d))return;
   if(!rows.length || total(rows,x=>x.amount)!==0)throw Error('Kontrollera beloppen i årsredovisningen.');
+  $('#busy strong').textContent='Föreslår konton för '+rows.length+' balansposter…';
+  const signal=S.busy.signal;
   let warning='',source='AI-förslag';
   try{
     const reply=await edge('opening-accounts',{labels:rows.map(x=>x.label)});
-    if(!currentOpening(d))return;
+    if(signal.aborted || !currentOpening(d))return;
     if(!Array.isArray(reply.accounts)||reply.accounts.length!==rows.length)throw Error('Kontoförslag saknas.');
     rows=rows.map((r,i)=>{
       const code=reply.accounts[i];
@@ -111,21 +115,25 @@ async function readOpeningRows(d,rows){
       return {...r,account:valid?code:''};
     });
   }catch(e){
-    if(!currentOpening(d) || S.busy?.signal.aborted)return;
+    if(!currentOpening(d) || signal.aborted)return;
     source='PDF';warning='AI-förslag saknas. Beloppen är inlästa och du kan välja konton själv.';
   }
   S.openingView={...d,mode:'review',source,warning,rows};
   render();
 }
 forms.openingPdf=async p=>{
-  const d=S.openingView, org=company().org;
+  const d=S.openingView, org=company().org, signal=S.busy.signal;
   if(!currentOpening(d))return;
   const {annualRows}=await import('../api/history.mjs?v=2.15.0');
-  await readOpeningRows(d,await annualRows(p.statement,org,d.year));
+  signal.throwIfAborted();
+  const rows=await annualRows(p.statement,org,d.year);
+  signal.throwIfAborted();
+  await readOpeningRows(d,rows);
 };
 actions.openingSaved=async()=>{
-  const d=S.openingView, saved=startReport();
+  const d=S.openingView, saved=startReport(), signal=S.busy.signal;
   if(!currentOpening(d)||!openingEvidence(saved).includes('data-opening-evidence'))return;
   const {savedRows}=await import('../api/history.mjs?v=2.15.0');
+  signal.throwIfAborted();
   await readOpeningRows(d,savedRows(saved.openingDraft.amounts));
 };

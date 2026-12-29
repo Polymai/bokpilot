@@ -24,8 +24,29 @@ const btn = (a, t, id = '', cls = '', ic = '') =>
   `<button type="button" class="${cls}" data-do="${a}" data-id="${esc(id)}">${ic ? icon(ic) : ''}${esc(t)}</button>`;
 const link = (path, t, ic = '', cls = '') =>
   `<a href="#${esc(path)}" class="${cls}">${ic ? icon(ic) : ''}${esc(t)}</a>`;
-const field = (key, label, value = '', type = 'text', extra = 'required') =>
-  `<label>${esc(label)}<input name="${key}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+function field(key, label, value = '', type = 'text', extra = 'required') {
+  if (type !== 'file') return `<label>${esc(label)}<input name="${key}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  const camera = extra.includes('capture'), multiple = extra.includes('multiple');
+  const action = camera ? 'Ta bild' : multiple ? 'Välj filer' : 'Välj fil';
+  const emptyLabel = camera ? 'Ingen bild vald' : multiple ? 'Inga filer valda' : 'Ingen fil vald';
+  return `<div class="file-field">
+    <span>${esc(label === action ? 'PDF eller bild' : label)}</span>
+    <div class="file-line">
+      <label class="file-trigger">${icon(camera ? 'Camera' : 'Upload')}${action}
+        <input type="file" name="${key}" aria-label="${esc(label)}" ${extra}>
+      </label>
+      <span class="file-name" data-empty="${emptyLabel}" aria-live="polite">${emptyLabel}</span>
+    </div>
+  </div>`;
+}
+function showFileName(input) {
+  const name = input.closest('.file-line')?.querySelector('.file-name');
+  if (!name) return;
+  const files = Array.from(input.files, f => f.name);
+  name.textContent = files.length > 1 ? files.length + ' filer valda' : files[0] || name.dataset.empty;
+  name.title = files.join(' · ');
+  name.classList.toggle('selected', files.length > 0);
+}
 const amount = (key, label, n = '', extra = 'required min="0"') =>
   field(key, label, n, 'number', 'step=".01" ' + extra);
 const options = (list, v) =>

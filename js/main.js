@@ -81,7 +81,12 @@ const waiting = {
   assistant: 'Granskar ekonomin…',
   runPeriod: 'Konterar och stämmer av perioden…',
   analyse: 'Tolkar underlaget…',
-  openingPdf: 'Läser årsredovisningen och föreslår konton…',
+  openingPdf: 'Läser årsredovisningen…',
+  openingSie: 'Läser ingående balanser…',
+  bankFile: 'Läser kontoutdraget…',
+  approveImport: 'Importerar bankrader…',
+  sie: 'Kontrollerar SIE-filen…',
+  importSie: 'Importerar bokföringen…',
   openingSaved: 'Föreslår konton…',
   importStripe: 'Hämtar transaktioner…',
   checkout: 'Öppnar betalning…',
@@ -92,10 +97,13 @@ const waiting = {
   email: 'Öppnar mejl…',
   sendInvoice: 'Skickar mejlet…',
 };
+const importActions = new Set(['openingPdf','openingSaved','openingSie','bankFile','approveImport',
+  'sie','importSie','upload','analyse','importStripe','runPeriod']);
 function dispatch(fn, args, name) {
   if (!fn) return;
   const count = name === 'upload' ? args[1].elements.files.files.length + args[1].elements.camera.files.length : 0;
-  run(() => fn(...args), waiting[name] || 'Arbetar…', name==='runPeriod' ? 180000 : count ? 90000 * (1 + count) : undefined);
+  run(() => fn(...args), waiting[name] || 'Arbetar…', name==='runPeriod' ? 180000 : count ? 90000 * (1 + count) : undefined,
+    importActions.has(name));
 }
 document.addEventListener('submit', (e) => {
   e.preventDefault();
@@ -110,7 +118,11 @@ document.addEventListener('click', (e) => {
   if (a === 'abort') return actions.abort();
   dispatch(actions[a], [el.dataset.id, el], a);
 });
+document.addEventListener('reset', e => {
+  queueMicrotask(() => e.target.querySelectorAll('.file-trigger input').forEach(showFileName));
+});
 document.addEventListener('change', (e) => {
+  if (e.target.type === 'file') showFileName(e.target);
   let a = e.target.dataset.change;
   if (a) dispatch(changes[a], [e.target], a);
 });

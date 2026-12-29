@@ -918,7 +918,7 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
   .app-shell :is(button,.button):not(.quiet,.mobile,.opening-choice),dialog button:not(.quiet) {min-height:34px;padding:6px 12px;border-radius:8px;font-size:13px;gap:7px}
   .app-shell .quiet,dialog .quiet {font-size:13px;min-height:30px}
   .content button svg,dialog button svg {width:16px;height:16px}
-  :is(.app-shell,dialog) :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color])) {min-height:35px;font-size:14px;padding:7px 10px;border-radius:7px}
+  :is(.app-shell,dialog) :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file])) {min-height:35px;font-size:14px;padding:7px 10px;border-radius:7px}
   .content small,dialog small {font-size:12.5px}
   .content .mail-entry {padding:10px 14px;margin-bottom:0}
   .content .paper {font-size:15px;line-height:1.55}
@@ -927,7 +927,7 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
     .content {gap:12px;padding-top:16px}
   }
   @media(pointer:coarse){
-    :is(.app-shell,dialog) :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color])) {min-height:42px;font-size:16px}
+    :is(.app-shell,dialog) :is(select,input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file])) {min-height:42px;font-size:16px}
     .app-shell :is(button,.button):not(.quiet,.mobile,.opening-choice),dialog button:not(.quiet) {min-height:42px}
   }
 }
@@ -954,3 +954,45 @@ form[data-form="mailSettings"] .mail-from {overflow-wrap:anywhere;}
   .opening-choice>svg:first-child {padding:7px}
   .balance-line {font-size:13px}
 }
+
+/* Keep actions compact inside grid forms, without changing navigation or document layouts. */
+@media screen {
+  :is(.content,dialog) :is(.stack,.panel,.grid) > :is(button,.button):not(.wide,.opening-choice) {
+    justify-self:start;
+    width:fit-content;
+  }
+  .file-field {min-width:0;font-size:13px;font-weight:750}
+  .file-line {display:flex;align-items:center;gap:12px;min-width:0;margin-top:7px}
+  .file-trigger {
+    display:inline-flex;align-items:center;gap:7px;position:relative;overflow:hidden;
+    padding:6px 12px;min-height:34px;flex:none;border-radius:8px;
+    background:#f0f9f6;color:var(--green);border:1px solid #b7d9d2;cursor:pointer;
+  }
+  .file-trigger:hover {background:#dff3ed;border-color:#76b9ad}
+  .file-trigger:focus-within {outline:2px solid var(--green);outline-offset:3px}
+  .file-trigger svg {width:16px;height:16px}
+  .file-trigger > input[type=file] {
+    position:absolute;inset:0;width:100%;height:100%;min-height:0;
+    margin:0;padding:0;opacity:0;cursor:pointer;
+  }
+  .file-trigger input::file-selector-button {cursor:pointer}
+  .file-name {min-width:0;color:var(--muted);font-weight:500;overflow-wrap:anywhere}
+  .file-name.selected {color:var(--ink);font-weight:650}
+  @media(pointer:coarse){.file-trigger {min-height:42px}}
+}
+#busy .panel {justify-items:center;max-width:calc(100vw - 32px);font-size:14px;gap:12px}
+#busy button {min-height:34px;font-size:13px;padding:6px 14px;border-radius:8px}
+#busy .import-scan,#busy.importing .spinner {display:none}
+#busy.importing .panel {width:320px;padding:20px}
+#busy.importing .import-scan {display:block;width:90px;height:72px}
+#busy.importing .scan-line {animation:read-document 2.4s ease-in-out infinite}
+#busy.importing .scan-star {transform-origin:77px 34px;animation:scan-spark 2.4s ease-in-out infinite}
+@keyframes read-document {
+  0%,100% {transform:translateY(0)}
+  47%,54% {transform:translateY(42px)}
+}
+@keyframes scan-spark {
+  0%,46%,100% {transform:scale(.7);opacity:.4}
+  21%,75% {transform:scale(1.05);opacity:1}
+}
+@media(pointer:coarse){#busy button {min-height:42px}}
