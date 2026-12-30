@@ -51,7 +51,7 @@ function chatHistoryList(threads,all){
 function chatIntro(threads,scope){
   const example=scope.screen==='invoices' && scope.record?'Vad återstår att betala på fakturan?':
     scope.screen==='bank'?'Matcha det som går':scope.screen.startsWith('reports/')?'Förklara den här rapporten':'Hur går företaget?';
-  return '<div class="pilot-welcome"><strong>Vad kan jag hjälpa dig med?</strong><div>'+
+  return '<div class="pilot-welcome"><strong>Hej! Vad kan jag hjälpa dig med?</strong><p>Fråga med egna ord eller visa mig ett kvitto, så tar vi det steg för steg.</p><div>'+
     chatBtn('attach','Lägg till kvitto','ReceiptText')+chatBtn('ask',example,'ChartNoAxesCombined',example)+
     chatBtn('ask','Vad saknas?','ListChecks','Vad saknas i bokföringen för den valda perioden?')+'</div>'+
     '<small>Frågor och relevanta uppgifter skickas till OpenAI. Chatten sparas för dig i det här företaget.</small></div>'+
@@ -60,13 +60,18 @@ function chatIntro(threads,scope){
 function chatMessage(row){
   const r=row.result,m=r.chat,doc=row.document_id && findRow('documents',row.document_id);
   const own='<div class="pilot-me">'+esc(m.question)+'</div>';
+  if(r.intent==='greeting' && !row.document_id)
+    return own+'<div class="pilot-answer"><div>'+esc(r.answer)+'</div></div>';
   let answer=esc(r.answer),next='';
   if(row.document_id){
-    answer=doc?'Underlaget finns i '+esc(categories[doc.category]||'arkivet')+'.':'Underlaget är inte längre tillgängligt.';
+    const saved={receipts:'Kvittot är sparat som ett privat utlägg.',out:'Kvittot är sparat under företagets inköp.',
+      supplier:'Fakturan är sparad bland företagets inköp.',sales:'Underlaget är sparat under försäljning.'};
+    answer=doc?'Tack! '+esc(saved[doc.category]||'Underlaget är sparat i arkivet.'):'Underlaget är inte längre tillgängligt.';
     if(doc){
       const amount=Number.isFinite(r.total)?r.total.toLocaleString('sv-SE',{minimumFractionDigits:2})+' '+(r.currency||''):'';
       answer+='<strong>'+esc([r.party,amount,r.day].filter(Boolean).join(' · '))+'</strong>'+
-        (r.account?'Föreslaget konto '+esc(r.account)+'. ':'')+(doc.status==='pending'?'Väntar på behandling.':'');
+        (doc.status==='pending'?'Det är inte bokfört än. Öppna underlaget om du vill se mitt förslag.':'')+
+        (r.account?'<details><summary>Kontoförslag</summary>'+esc(r.account)+'</details>':'');
       next=link('review/'+doc.id,'Visa underlag','ArrowRight');
     }
   }else if(r.intent==='invoice')next=btn('aiDraft','Granska fakturautkast',row.id);
@@ -75,21 +80,21 @@ function chatMessage(row){
   else if(r.intent==='receipt')next=chatBtn('attach','Bifoga kvitto','Upload');
   else if(r.intent==='controls' && book())next=btn('answerChecks','Visa checklistan',row.id);
   else if(r.intent==='match' && book())next=period().join('/')===r.start_day+'/'+r.end_day?
-    chatBtn('match','Granska matchningar','ArrowRight'):link('bank','Öppna bank','ArrowRight');
-  else if(r.intent==='period' && book())next=btn('answerRun','Granska periodkörningen',row.id);
+    chatBtn('match','Se vilka betalningar som passar ihop','ArrowRight'):link('bank','Öppna bank','ArrowRight');
+  else if(r.intent==='period' && book())next=btn('answerRun','Se vad som kan bokföras',row.id);
   const date=r.start_day && r.end_day?r.start_day+' – '+r.end_day:m.period.join(' – ');
   return own+'<div class="pilot-answer"><small>AI-ekonomen · '+esc(date)+'</small><div>'+answer+'</div>'+
-    (r.warning?'<details><summary>Att kontrollera</summary>'+esc(r.warning)+'</details>':'')+next+'</div>';
+    (r.warning?'<details><summary>Det här behöver vi kolla</summary>'+esc(r.warning)+'</details>':'')+next+'</div>';
 }
 function chatComposer(c){
   const file=c.file, sheet=file && /\.(csv|xlsx?|xls)$/i.test(file.name);
   const kinds=sheet?[['bank','Kontoutdrag'],...(/\.xlsx$/i.test(file.name)&&book()?[['partner','Benifex eller Epassi']]:[])]:
-    [['out','Kvitto · företaget betalade'],['receipts','Kvitto · privat utlägg'],['supplier','Leverantörsfaktura'],['sales','Försäljningsunderlag'],
+    [['out','Kvitto · företaget betalade'],['receipts','Kvitto · jag betalade själv'],['supplier','Leverantörsfaktura'],['sales','Försäljningsunderlag'],
       ...(file && /\.pdf$/i.test(file.name)?[['bank','Kontoutdrag']]:[])];
   const transfer=['bank','partner'].includes(c.kind);
   return '<form class="pilot-composer" data-chat-form>'+
     (file?'<div class="pilot-file"><span>'+esc(file.name)+'</span>'+chatBtn('remove','Ta bort fil','X','',true)+
-    '<select required aria-label="Typ av underlag" data-pilot-kind>'+options([['','Välj typ av underlag'],...kinds],c.kind)+'</select><small>'+
+    '<select required aria-label="Typ av underlag" data-pilot-kind>'+options([['','Vad har du lagt till?'],...kinds],c.kind)+'</select><small>'+
     (transfer?'Fortsätt till importen för att granska filen.':'Filen sparas i företaget och analyseras med OpenAI. Inget bokförs nu.')+'</small></div>':'')+
     '<input type="file" hidden data-pilot-file accept=".jpg,.jpeg,.png,.pdf,.csv,.xlsx,.xls">'+
     (transfer?'<button class="primary" type="submit">Fortsätt till importen</button>':
@@ -111,7 +116,7 @@ function paintChat(focus=false){
   }
   const scope=chatScope(),threads=chatThreads(),turns=threads.find(t=>t[0].result.chat.thread===c.thread)||[];
   const sub=[company().name,S.month?S.year+'-'+S.month:S.year,scope.record?scope.label:''].filter(Boolean).join(' · ');
-  const bar='<div class="pilot-bar"><span class="pilot-avatar">'+pilotFace()+'</span><div><strong>AI-ekonomen</strong><small>'+esc(sub)+'</small></div>'+
+  const bar='<div class="pilot-bar"><span class="pilot-avatar">'+pilotFace()+'</span><div><strong>Din AI-ekonom</strong><small>'+esc(sub)+'</small></div>'+
     chatBtn('new','Ny chatt','Plus','',true)+chatBtn('history','Tidigare chattar','Clock3','',true)+
     (!full?chatBtn('expand','Öppna stor vy','ArrowUpRight','',true)+chatBtn('close','Stäng chatten','X','',true):'')+'</div>';
   const content=c.history?chatHistoryList(threads,true):
@@ -159,7 +164,7 @@ async function sendChat(){
   const current=()=>S.chat===c && write() && c.owner===[S.w,S.session?.user.id,member()?.role].join('/');
   try{
     if(file && ['bank','partner'].includes(c.kind))return chatImport(c);
-    c.pending=file?'Sparar underlaget…':'Går igenom bokföringen…';paintChat();
+    c.pending=file?'Sparar underlaget…':'Jag tittar på det…';paintChat();
     if(file){
       const doc=await upload(file,c.kind);
       if(!current())return;
