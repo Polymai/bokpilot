@@ -57,6 +57,54 @@ function chatIntro(threads,scope){
     '<small>Frågor och relevanta uppgifter skickas till OpenAI. Chatten sparas för dig i det här företaget.</small></div>'+
     (threads.length?chatHistoryList(threads,false):'');
 }
+const chatSteps={
+  upload:['Sparar underlaget','Underlaget sparat'],
+  document:['Öppnar underlaget','Underlaget hämtat'],
+  accounts:['Hämtar företagets konton','Konton hämtade'],
+  extract:['Läser datum, belopp och moms','Underlaget läst'],
+  verify:['Kontrollerar belopp och kontoförslag','Belopp och kontoförslag granskade'],
+  bank:['Jämför med företagets bankrader','Bankrader jämförda'],
+  bankUnavailable:['Kunde inte läsa bankraderna','Kunde inte läsa bankraderna'],
+  report:['Hämtar periodens siffror','Periodens siffror hämtade'],
+  checks:['Går igenom det som återstår','Öppna uppgifter granskade'],
+  context:['Läser din fråga i sitt sammanhang','Frågan genomgången'],
+  answer:['Formulerar ett svar','Svaret klart'],
+  save:['Sparar i chatten','Sparat i chatten'],
+  sync:['Uppdaterar chatten','Chatten uppdaterad']
+};
+function chatActivity(c){
+  const past=c.steps.slice(0,-1).slice(-3).map(k=>'<div>'+(k==='bankUnavailable'?'!':icon('Check'))+esc(chatSteps[k][1])+'</div>').join('');
+  return past+'<div class="pilot-thinking">'+pilotFace()+esc(c.pending)+'<i></i></div>';
+}
+function chatExplanation(row){
+  const r=row.result,v=r.review,parts=[];
+  const add=(name,value)=>{if(value)parts.push('<div><b>'+esc(name)+'</b>'+esc(value)+'</div>');};
+  if(row.document_id){
+    add('Mitt förslag',r.reason);
+    add('Från underlaget',r.evidence);
+    if(v?.category==='receipts')add('Företagets bankkonto','Jag har inte letat efter köpet på företagets konto eftersom du markerade det som ett privat utlägg.');
+    if(v?.category==='out')add('Vem betalade?','Du valde att företaget betalade.');
+    if(v && r.kind!=='settlement'){
+      const tax=Number.isFinite(r.tax)?r.tax.toLocaleString('sv-SE',{minimumFractionDigits:2})+' '+(r.currency||''):'';
+      add('Moms',v.vatCheck===true?'Med en momssats på '+r.vat+' % blir momsen '+tax+'. Det stämmer med beloppet jag läste på underlaget.':
+        v.vatCheck===false?'Jag får inte ihop momsbeloppet med totalsumman och momssatsen. Kontrollera underlaget.':
+        'Det saknas uppgifter för att jämföra momsen med totalsumman.');
+    }
+    if(v && Object.hasOwn(v,'bankCount')){
+      const n=v.bankCount;
+      add('Företagets bankkonto',n==null?'Jag kunde inte läsa bankraderna.':
+        (n===0?'Jag hittade ingen omatchad utbetalning':n===1?'Jag hittade en omatchad utbetalning':
+          'Jag hittade '+n+' omatchade utbetalningar')+' med samma datum och belopp bland de importerade bankraderna. Ingen matchning har gjorts.');
+    }
+  }else if(v){
+    add('Underlag för svaret',r.basis);
+    const record=({invoices:'den öppna fakturan',review:'det öppna underlaget',bank:'den valda bankraden',accounting:'den valda bokföringsposten'})[v.record];
+    const sources=[v.report?'bokförda belopp för perioden':'',v.checks?'öppna uppgifter':'',record,v.history?'tidigare meddelanden i chatten':''].filter(Boolean);
+    if(sources.length && (r.basis || record || r.intent!=='other'))
+      add('Jag gick igenom',new Intl.ListFormat('sv-SE').format(sources)+'.');
+  }
+  return parts.length?'<details class="pilot-why"><summary>Så kom jag fram till det</summary>'+parts.join('')+'</details>':'';
+}
 function chatMessage(row){
   const r=row.result,m=r.chat,doc=row.document_id && findRow('documents',row.document_id);
   const own='<div class="pilot-me">'+esc(m.question)+'</div>';
@@ -84,7 +132,7 @@ function chatMessage(row){
   else if(r.intent==='period' && book())next=btn('answerRun','Se vad som kan bokföras',row.id);
   const date=r.start_day && r.end_day?r.start_day+' – '+r.end_day:m.period.join(' – ');
   return own+'<div class="pilot-answer"><small>AI-ekonomen · '+esc(date)+'</small><div>'+answer+'</div>'+
-    (r.warning?'<details><summary>Det här behöver vi kolla</summary>'+esc(r.warning)+'</details>':'')+next+'</div>';
+    chatExplanation(row)+(r.warning?'<details><summary>Det här behöver vi kolla</summary>'+esc(r.warning)+'</details>':'')+next+'</div>';
 }
 function chatComposer(c){
   const file=c.file, sheet=file && /\.(csv|xlsx?|xls)$/i.test(file.name);
@@ -121,8 +169,8 @@ function paintChat(focus=false){
     (!full?chatBtn('expand','Öppna stor vy','ArrowUpRight','',true)+chatBtn('close','Stäng chatten','X','',true):'')+'</div>';
   const content=c.history?chatHistoryList(threads,true):
     (turns.length?turns.map(chatMessage).join(''):c.pending?'':chatIntro(threads,scope));
-  const pending=c.pending?'<div class="pilot-me">'+esc(c.draft||c.file?.name)+'</div><div class="pilot-thinking" role="status">'+
-    pilotFace()+esc(c.pending)+'<i></i></div>':'';
+  const pending=c.pending?'<div class="pilot-me">'+esc(c.draft||c.file?.name)+'</div><div class="pilot-activity" role="status">'+
+    chatActivity(c)+'</div>':'';
   host.innerHTML='<section class="pilot-chat" aria-label="Chatt med AI-ekonomen"'+(floating?' role="dialog" aria-modal="'+overlay+'"':'')+'>'+bar+
     '<div class="pilot-log" role="log" aria-live="polite">'+content+pending+
     (c.error?'<div role="alert">'+esc(c.error)+(c.saved?link('review/'+c.saved,'Visa sparat underlag','ArrowRight'):'')+'</div>':'')+'</div>'+
@@ -164,7 +212,19 @@ async function sendChat(){
   const current=()=>S.chat===c && write() && c.owner===[S.w,S.session?.user.id,member()?.role].join('/');
   try{
     if(file && ['bank','partner'].includes(c.kind))return chatImport(c);
+    c.steps=file?['upload']:[];
     c.pending=file?'Sparar underlaget…':'Jag tittar på det…';paintChat();
+    const progress=k=>{
+      if(!current() || !Object.hasOwn(chatSteps,k) || c.steps.at(-1)===k)return;
+      if(k==='bankUnavailable' && c.steps.at(-1)==='bank')c.steps.pop();
+      c.steps.push(k);
+      c.pending=chatSteps[k][0]+'…';
+      const target=$('.pilot-activity');
+      if(!target)return;
+      const log=target.closest('.pilot-log'),follow=log.scrollHeight-log.scrollTop-log.clientHeight<45;
+      target.innerHTML=chatActivity(c);
+      if(follow)log.scrollTop=log.scrollHeight;
+    };
     if(file){
       const doc=await upload(file,c.kind);
       if(!current())return;
@@ -173,11 +233,12 @@ async function sendChat(){
         c.file=null;
         throw Error('Det här underlaget finns redan. Ingen kopia har skapats.');
       }
-      c.pending='Läser underlaget…';paintChat();
-      const answer=await edge('analyse',{...payload,id:doc.id},'doc:'+doc.id);
+      progress('document');
+      const answer=await edge('analyse',{...payload,id:doc.id},'doc:'+doc.id,progress);
       if(answer.chat?.thread!==c.thread)throw Error('Underlaget har redan analyserats. Öppna det sparade underlaget.');
-    }else await edge('assistant',payload,key);
+    }else await edge('assistant',payload,key,progress);
     if(!current())return;
+    if(c.steps.length)progress('sync');
     if(file)await refresh();
     else {
       const rows=await allRows('analyses');
@@ -190,7 +251,7 @@ async function sendChat(){
     c.error=explain(e);
     if(c.saved)await refresh().catch(()=>{});
   }finally{
-    if(current()){c.pending='';paintChat(true);}
+    if(current()){c.pending='';c.steps=[];paintChat(true);}
   }
 }
 function hideChat(){

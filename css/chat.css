@@ -40,6 +40,16 @@
 .pilot-answer strong,.pilot-answer details,.pilot-answer>a,.pilot-answer>button,.pilot-log [role=alert] a{display:block;margin-top:8px}
 .pilot-answer details{font-size:13px}
 .pilot-log [role=alert]{padding:10px;color:#8e3929;background:#fff2ec;border-radius:10px}
+.pilot-activity{padding:10px 12px;border-radius:12px;background:#f2f8f6;display:grid;gap:6px;max-width:100%}
+.pilot-activity>div:not(.pilot-thinking){display:flex;align-items:center;gap:8px;font-size:13px;color:#425e65}
+.pilot-activity>div:not(.pilot-thinking) svg{width:15px;height:15px;color:var(--green);flex:none}
+.pilot-activity .pilot-thinking{font-size:14px;min-height:32px}
+.pilot-activity .pilot-thinking svg{width:28px;height:28px;flex:none}
+.pilot-answer .pilot-why{color:var(--green);width:100%;margin:12px 0}
+.pilot-why[open]{background:#f2f8f6;border-radius:12px;padding:12px}
+.pilot-why summary{font-weight:600;cursor:pointer}
+.pilot-why>div{color:#294858;margin:10px 0 0;overflow-wrap:anywhere;white-space:pre-line}
+.pilot-why b{display:block;color:#102f3e;margin-bottom:2px}
 .pilot-thinking{display:flex;gap:8px;align-items:center;color:var(--green);font-weight:600}
 .pilot-thinking i{background:currentColor;border-radius:50%;width:5px;height:5px;animation:pilot-blink .85s infinite alternate}
 .pilot-thinking svg,.working .pilot-face{animation:pilot-float 2.9s ease-in-out infinite}
