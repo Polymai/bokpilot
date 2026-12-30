@@ -32,6 +32,7 @@ function clearWorkspace() {
   S.controller.abort();
   S.controller = new AbortController();
   S.data = {};
+  S.chat = null;
   S.w = null;
   S.form = null;
   S.preview = null;

@@ -36,7 +36,7 @@ function pendingDocuments(docs) {
       ? '<p>För självfakturor behövs även specifikationen med köpare och exakt moms.</p>' +
         summaries.map((d) => link('review/' + d.id, 'Komplettera med Excel · ' + (suggestion(d.id).reference || d.name))).join('')
       : '') +
-    (book() ? link('assistant', 'Till periodkörningen', 'ArrowRight', 'button') : ''),
+    (book() ? link('assistant/period', 'Till periodkörningen', 'ArrowRight', 'button') : ''),
   );
 }
 function documentsView() {

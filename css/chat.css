@@ -1,0 +1,72 @@
+.pilot-host{min-width:0}
+.pilot-float{position:fixed;right:22px;bottom:max(20px,env(safe-area-inset-bottom));z-index:8}
+.app-shell.expanded .pilot-float{display:none}
+.app-shell:has(.pilot-float) .content{padding-bottom:92px}
+.pilot-host button{min-height:34px;padding:7px 10px;font-size:13px;gap:7px}
+.pilot-host .pilot-launch,.pilot-avatar{display:grid;place-items:center;background:var(--green);border:0;border-radius:50%;color:white}
+.pilot-host .pilot-launch{width:56px;height:56px;padding:8px;box-shadow:0 6px 21px #082f3840,0 0 0 2px white;transition:transform .18s,background .18s}
+.pilot-host .pilot-launch:hover{transform:translateY(-3px);background:#005e58}
+.pilot-face{width:34px;height:34px;flex-shrink:0}
+.pilot-launch .pilot-face{width:39px;height:39px}
+.pilot-avatar{width:38px;height:38px;flex:none}
+.pilot-avatar .pilot-face{width:28px;height:28px}
+.pilot-chat{display:flex;flex-direction:column;overflow:hidden;background:white;border:1px solid var(--border);border-radius:18px;text-align:left;isolation:isolate;color:#102f3e;line-height:1.5;font-size:14px}
+.pilot-float .pilot-chat{height:min(640px,calc(100dvh - 106px));width:min(410px,calc(100vw - 32px));box-shadow:0 10px 56px #082f3829,0 3px 14px #082f380d;animation:pilot-in .2s ease-out}
+.pilot-full .pilot-chat{height:clamp(480px,calc(100dvh - 244px),850px)}
+.pilot-bar{display:flex;align-items:center;gap:4px;padding:15px 14px;background:#f0f8f6;border-bottom:1px solid #dfece9}
+.pilot-bar>div{flex:1;min-width:0;margin:0 4px}
+.pilot-bar small,.pilot-file span,.pilot-history button span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pilot-bar small{font-size:12px;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+.pilot-chat .pilot-bar button,.pilot-file button,.pilot-input button,.pilot-history div button{background:transparent;border:0;padding:7px;color:var(--green)}
+.pilot-chat button:hover:not(.primary){background:#e2f2ef}
+.pilot-chat button svg{width:17px;height:17px}
+.pilot-chat button:focus-visible,.pilot-launch:focus-visible{outline:2px solid #159881;outline-offset:-2px}
+.pilot-log{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:20px;overflow-wrap:anywhere}
+.pilot-full .pilot-log,.pilot-full .pilot-composer{width:min(100%,800px);margin-inline:auto}
+.pilot-welcome>strong{display:block;font-size:19px;letter-spacing:-.03em;margin:4px 0 16px}
+.pilot-welcome>small{display:block;color:#546a75;margin-top:12px;line-height:1.45}
+.pilot-welcome>div{display:grid;gap:7px}
+.pilot-welcome button,.pilot-history button{justify-content:flex-start;text-align:left;white-space:normal;height:auto;padding:10px 12px}
+.pilot-welcome button svg,.pilot-history button svg{color:var(--green);flex:none}
+.pilot-history{display:grid;margin-top:8px;gap:1px}
+.pilot-welcome+.pilot-history{margin-top:24px;padding-top:14px;border-top:1px solid var(--border)}
+.pilot-history>div{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.pilot-history button{background:transparent;border:0;min-width:0;padding-inline:4px;font-weight:500;max-width:100%}
+.pilot-history button small{margin-left:auto;white-space:nowrap;font-size:11px}
+.pilot-me{width:fit-content;max-width:90%;margin:12px 0 16px auto;white-space:pre-wrap;background:#e4f5ef;color:#103d39;border-radius:15px 15px 3px 15px;padding:10px 14px}
+.pilot-answer{margin:0 0 22px}
+.pilot-answer>div{white-space:pre-wrap}
+.pilot-answer small,.pilot-file small{font-size:12px;color:var(--muted);display:block;margin-bottom:6px}
+.pilot-answer strong,.pilot-answer details,.pilot-answer>a,.pilot-answer>button,.pilot-log [role=alert] a{display:block;margin-top:8px}
+.pilot-answer details{font-size:13px}
+.pilot-log [role=alert]{padding:10px;color:#8e3929;background:#fff2ec;border-radius:10px}
+.pilot-thinking{display:flex;gap:8px;align-items:center;color:var(--green);font-weight:600}
+.pilot-thinking i{background:currentColor;border-radius:50%;width:5px;height:5px;animation:pilot-blink .85s infinite alternate}
+.pilot-thinking svg,.working .pilot-face{animation:pilot-float 2.9s ease-in-out infinite}
+.pilot-chat:has(.pilot-thinking) .pilot-eyes,.working .pilot-eyes{transform-origin:center;animation:pilot-eyes 3.4s infinite}
+.pilot-composer{display:grid;gap:8px;padding:12px 14px 14px;border-top:1px solid #e6edeb}
+.pilot-input{display:flex;align-items:flex-end;gap:4px;border:1px solid #b8cfca;border-radius:15px;padding:6px}
+.pilot-input:focus-within{border-color:var(--green);box-shadow:0 0 0 3px #00837713}
+.pilot-input textarea{resize:none;flex:1;min-height:34px;max-height:108px;padding:6px 2px;box-shadow:none;border:0;outline:0;font:inherit;line-height:22px}
+.pilot-input button{height:34px;width:34px;flex:none;border-radius:10px}
+.pilot-input button.primary{background:var(--green);color:white;transform:none}
+.pilot-file{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+.pilot-file select,.pilot-file small{grid-column:1/-1}
+.pilot-file select{padding-block:6px}
+@keyframes pilot-in{from{opacity:0;transform:translateY(12px)}}
+@keyframes pilot-float{0%,100%{transform:translateY(0)}29%{transform:translateY(-4px) rotate(-5deg)}53%{transform:translateY(1px)}78%{transform:translateY(-2px) rotate(4deg)}}
+@keyframes pilot-eyes{0%,44%,50%,100%{transform:scaleY(1)}47%{transform:scaleY(.1)}}
+@keyframes pilot-blink{to{opacity:.15}}
+@media(max-width:700px){
+ .pilot-float{bottom:max(16px,env(safe-area-inset-bottom));right:16px}
+ .pilot-float .pilot-chat{position:fixed;inset:0;width:100%;height:100dvh;border:0;border-radius:0;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+ body:has(.pilot-float .pilot-chat){overflow:hidden}
+ .pilot-input textarea{font-size:16px}
+ .pilot-log{padding:15px}
+ .pilot-bar{gap:1px;padding:10px}
+ .pilot-bar button{min-height:38px;min-width:34px}
+ .pilot-composer{padding:10px}
+ .pilot-full .pilot-chat{height:max(420px,calc(100dvh - 222px))}
+}
+@media(prefers-reduced-motion:reduce){.pilot-host *{animation:none!important;transition:none!important}}
+@media print{.pilot-host{display:none!important}}

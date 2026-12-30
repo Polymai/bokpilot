@@ -127,7 +127,7 @@ function shell() {
  <div class="workspace"><header><button type="button" class="mobile" data-do="menu" aria-label="Meny" aria-expanded="false" aria-controls="drawer">${icon('Menu')}</button>
  <strong>${esc(company().name)}</strong>
  ${yearPicker()}
- </header><main class="content"><div class="row spread">${hint?'<div><h1>'+title+'</h1>'+hint+'</div>':'<h1>'+title+'</h1>'}${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', salesLabel(), 'ArrowDownLeft', 'button'), usesPayment('invoice') ? link('editor', 'Ny faktura', 'Plus', 'button primary') : '') : ''}</div>${views[S.page]()}</main></div></div>`;
+ </header><main class="content"><div class="row spread">${hint?'<div><h1>'+title+'</h1>'+hint+'</div>':'<h1>'+title+'</h1>'}${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', salesLabel(), 'ArrowDownLeft', 'button'), usesPayment('invoice') ? link('editor', 'Ny faktura', 'Plus', 'button primary') : '') : ''}</div>${views[S.page]()}</main></div>${chatMount()}</div>`;
 }
 actions.menu = () => {
   let el = $('.app-shell');

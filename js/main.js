@@ -9,6 +9,7 @@ function render() {
         : !S.w || !member()
           ? onboarding()
           : shell();
+    paintChat();
     document.title = $('.invoice-actions')?.dataset.printTitle || 'Bokpilot · ' + ($('h1')?.textContent || 'Bokföring');
   } catch (e) {
     app.innerHTML = panel(

@@ -205,29 +205,16 @@ views.assistant = () => {
         .map(([path, label, name]) => row(link(path, label), esc(name)))
         .join('') || empty('Inga öppna kontroller för perioden.'),
     );
-  if(book() && S.param==='sie')return sieReportPanel(true)||empty('Inga SIE-rapporter för '+S.year+'.');
-  let answers = data('analyses')
-    .filter((x) => !x.document_id && x.model !== 'bokpilot-rules-v1')
-    .sort((a, b) => b.created_at.localeCompare(a.created_at));
-  return (
-    (pastBook(S.year-1)?pastLookup(S.year-1):'')+
-    (sieReports().length?row(link('assistant/sie','SIE-rapporter för '+S.year,'ClipboardCheck','button')):'')+
-    (book() ? (S.param === 'period' ? periodAutomation() + periodChecklist() : periodChecklist() + periodAutomation()) : '') +
-    panel(
-      'Vad vill du ha hjälp med?',
-      formBox(
-        'assistant',
-        '<label>Din fråga<textarea name="question" required maxlength="2500" placeholder="Skapa en faktura till Andersson AB för 40 timmars arbete à 1 200 kronor plus moms."></textarea></label>',
-        'Fråga AI-ekonomen',
-      ) +
-        row(
-          ...[
-            'Hur mycket moms ska jag betala?',
-            'Kontrollera vad som saknas i december månads bokföring.',
-            ...(showStripe()?['Importera och stäm av alla Stripe-transaktioner.']:[]),
-          ].map((x) => btn('example', x, x, 'quiet')),
-        ),
-    ) +
+  const answers=data('analyses').filter(x=>x.actor===S.session.user.id && x.workspace_id===S.w &&
+    !x.document_id && !x.result.chat && x.model!=='bokpilot-rules-v1').sort((a,b)=>b.created_at.localeCompare(a.created_at));
+  const section=!S.param?'chat':S.param==='sie'?'sie':S.param==='answers'?'answers':'period';
+  const tab=(key,name)=>link('assistant'+(key==='chat'?'':'/'+key),name,'',section===key?'active':'');
+  const nav='<div class="tabs">'+tab('chat','Chatt')+(book()?tab('period','Kontroller och kontering'):'')+
+    (sieReports().length?tab('sie','SIE-rapporter'):'')+(answers.length?tab('answers','Äldre svar'):'')+'</div>';
+  if(book() && section==='sie')return nav+(sieReportPanel(true)||empty('Inga SIE-rapporter för '+S.year+'.'));
+  if(book() && section==='period')return nav+(S.param==='period'?periodAutomation()+periodChecklist():periodChecklist()+periodAutomation());
+  if(section!=='answers')return nav+chatMount(true)+(pastBook(S.year-1)?pastLookup(S.year-1):'');
+  return nav+
     answers
       .map(({ result: r, created_at, id }, i) =>
         panel(
@@ -245,11 +232,11 @@ views.assistant = () => {
             (r.controls || []).map(([path, label, name]) => row(link(path, label), esc(name))).join(''),
         ),
       )
-      .join('')
-  );
+      .join('');
 };
 actions.answerVat = (id) => openAnswerPeriod(id,'reports/vat');
-actions.answerChecks = (id) => openAnswerPeriod(id,'assistant');
+actions.answerChecks = (id) => openAnswerPeriod(id,'assistant/checks');
+actions.answerRun = (id) => openAnswerPeriod(id,'assistant/period');
 async function openAnswerPeriod(id,path) {
   const w = S.w;
   let { start_day, end_day } = findRow('analyses', id).result;
@@ -260,15 +247,6 @@ async function openAnswerPeriod(id,path) {
   go(path);
   window.scrollTo(0,0);
 }
-actions.example = (q) => {
-  $('textarea').value = q;
-  $('textarea').focus();
-  delete $('textarea').form.dataset.key;
-};
-forms.assistant = async (p, f) => {
-  await edge('assistant', { ...p, period: period() }, requestId(f));
-  await reloadView();
-};
 actions.aiDraft = (id) => {
   let r = findRow('analyses', id).result,
     c = data('contacts').find((x) => x.kind === 'customer' && x.name.toLowerCase() === r.party.toLowerCase());
