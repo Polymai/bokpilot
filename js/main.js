@@ -87,6 +87,8 @@ const waiting = {
   approveImport: 'Importerar bankrader…',
   sie: 'Kontrollerar SIE-filen…',
   importSie: 'Sparar och kontrollerar bokföringen…',
+  pastFile: 'Kontrollerar tidigare bokföring…',
+  savePast: 'Sparar tidigare händelser…',
   previousSie: 'Sparar och kontrollerar startsaldona…',
   reviewSie: 'AI-ekonomen granskar importen…',
   openingSaved: 'Föreslår konton…',
@@ -100,7 +102,7 @@ const waiting = {
   sendInvoice: 'Skickar mejlet…',
 };
 const importActions = new Set(['openingPdf','openingSaved','openingSie','bankFile','approveImport',
-  'sie','importSie','previousSie','reviewSie','upload','analyse','importStripe','runPeriod']);
+  'sie','importSie','previousSie','pastFile','savePast','reviewSie','upload','analyse','importStripe','runPeriod']);
 function dispatch(fn, args, name) {
   if (!fn) return;
   const count = name === 'upload' ? args[1].elements.files.files.length + args[1].elements.camera.files.length : 0;

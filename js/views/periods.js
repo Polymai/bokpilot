@@ -173,7 +173,8 @@ function previousStatements(){
       a.result.source==='UB' && a.result.year===next.year);
     if(balances.length && (start || receipt)){
       const range=start && start.slice(0,4)!==String(year)?start.slice(0,4)+'–'+year:String(year);
-      sources.push({year,label:range+' · Saldon',start,end,next,balances,excluded:receipt?.result.excluded});
+      const body=pastBook(year);
+      sources.push({year,label:range+(body?' · Avslutat':' · Saldon'),start,end,next,balances,body,excluded:receipt?.result.excluded});
       continue;
     }
     const draft=book() && data('opening_drafts').find(d=>d.workspace_id===S.w && d.year===next.year);
@@ -182,10 +183,9 @@ function previousStatements(){
   return sources.sort((a,b)=>b.year-a.year);
 }
 function priorVoucherNote(count,preview=false){
-  const verb=preview?'importeras':'importerades';
-  if(count===1)return 'En verifikation kontrollerades i filen men '+verb+' inte.';
-  if(Number.isInteger(count) && count>1)return count+' verifikationer kontrollerades i filen men '+verb+' inte.';
-  return 'Tidigare verifikationer ingår inte.';
+  if(Number.isInteger(count) && count>0)return (count===1?'En händelse':count+' händelser')+
+    (preview?' stannar i filen.':' finns bara i SIE-filen.');
+  return 'Bara saldon följer med.';
 }
 function openingSummary(){
   if(!book())return '';
@@ -193,6 +193,10 @@ function openingSummary(){
   const draft=!count && storedOpening();
   if(!count && !draft)return '';
   const past=previousStatements().find(s=>s.next.year===S.year && s.balances);
+  if(past?.body)return '<section class="opening-summary">'+icon('CircleCheck')+
+    '<div><strong>Tidigare bokföring · '+esc(past.label.split(' · ')[0])+'</strong><p>'+
+    past.body.events.length+' händelser sparade. '+count+' saldon följer med till '+S.year+'.</p></div>'+
+    link('yearEnd/'+past.year,'Visa tidigare år','ArrowRight')+'</section>';
   const title=draft?'Årsredovisning '+(S.year-1)+' · Utkast':
     past?'Bokslut '+past.year+' → '+S.year:'Ingående balanser '+S.year;
   const text=draft?'Beloppen är sparade men används ännu inte i bokföringen.':
@@ -207,7 +211,7 @@ views.yearEnd=()=>{
   if(!past)return back+empty('Det finns inget sparat bokslutsunderlag för det här året.');
   const {start,end,next,balances,draft}=past;
   const rows=balances?balances.slice().sort((a,b)=>a.account.localeCompare(b.account)).map(o=>({
-    label:o.account+' · '+(next.sie_chart?.[o.account] || data('accounts').find(a=>a.code===o.account)?.name || 'Konto'),
+    label:past.body?pastName(past.body,o.account)+' · '+o.account:o.account+' · '+(next.sie_chart?.[o.account] || data('accounts').find(a=>a.code===o.account)?.name || 'Konto'),
     side:o.account[0],amount:o.amount
   })):draft.body.rows.map(r=>({
     label:r.key==='cash'?'Kassa och bank':statementAccounts[r.key]?.[1]||r.key,
@@ -220,6 +224,8 @@ views.yearEnd=()=>{
     return '<section><h3>'+title+'</h3>'+entries.map(r=>line(r.label,r.amount)).join('')+
       line('Summa',total(entries,r=>r.amount))+'</section>';
   };
+  const sheet='<div class="past-balances">'+section('1','Tillgångar')+section('2','Eget kapital och skulder')+'</div>';
+  if(past.body)return pastPage(past,back,sheet);
   const current=next.year===S.year;
   const registered=data('openings').some(o=>o.workspace_id===S.w && o.year===next.year);
   const scope=balances?'De här saldona från SIE-filen används som ingående balanser den 1 januari '+next.year+'. '+priorVoucherNote(past.excluded):
@@ -229,6 +235,6 @@ views.yearEnd=()=>{
   return back+panel(balances?'Saldon vid årets slut '+past.year:'Årsredovisning '+past.year,
     (balances && start?'<small>Räkenskapsår '+esc(start)+' – '+end+'</small>':'')+
     '<p>'+scope+'</p>'+jump+
-    '<div class="past-balances">'+section('1','Tillgångar')+section('2','Eget kapital och skulder')+'</div>',
+    sheet+attachPastBooks(past),
     badge('Läsvy'));
 };

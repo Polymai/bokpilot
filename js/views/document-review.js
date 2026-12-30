@@ -162,6 +162,7 @@ function reviewBody(ordinary) {
                     [result.reason, result.evidence, result.warning].filter(Boolean)
                       .map((t) => '<p>' + esc(t) + '</p>').join('') + '</details>'
                   : '') +
+                (ai && !inflow && !ordinary?pastExpenseExample(result.party):'')+
                 (duplicate
                   ? row(
                       badge('Möjlig dubblett'),

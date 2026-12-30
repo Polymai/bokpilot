@@ -86,11 +86,12 @@ const sieAdvice={
 const pendingSieReviews=new Set();
 function sieReportCard(a){
   const r=a.result, full=r.source==='FULL', prior=r.source==='UB';
+  const history=prior && pastBook(r.year-1);
   const lines=[
     r.balances?r.balances+' startsaldon kontrollerade mot sparade belopp.':'Inga startsaldon importerades.',
     r.chart?r.chart+(r.chart===1?' konto':' konton')+' från filen finns i kontoplanen.':'',
     full?r.vouchers+(r.vouchers===1?' verifikation':' verifikationer')+' och '+r.entries+' bokföringsrader sparades.':
-      r.excluded?priorVoucherNote(r.excluded):'Bara saldon fördes över.',
+      history?history.events.length+' händelser finns att läsa i det avslutade året.':r.excluded?priorVoucherNote(r.excluded):'Bara saldon fördes över.',
     r.stripe?'Stripe använder konto '+r.stripe+'.':''
   ].filter(Boolean);
   const picked=r.agent?.priorities?.map(x=>x.group).filter(g=>r.checks.includes(g))||[];
@@ -104,7 +105,7 @@ function sieReportCard(a){
   return '<div class="sie-receipt" data-sie-receipt="'+esc(a.id)+'">'+
     '<div class="row">'+badge('Importen är klar')+'<strong>'+(full?'Bokföring för '+r.year:prior?'Bokslut '+(r.year-1)+' → '+r.year:'Startsaldon för '+r.year)+'</strong></div>'+
     (prior && S.year===r.year && previousStatements().some(s=>s.balances && s.next.year===r.year)?
-      link('yearEnd/'+(r.year-1),'Visa saldon från '+(r.year-1),'ArrowRight'):'')+
+      link('yearEnd/'+(r.year-1),history?'Visa tidigare bokföring':'Visa saldon från '+(r.year-1),'ArrowRight'):'')+
     '<ul>'+lines.map(s=>'<li>'+icon('Check')+esc(s)+'</li>').join('')+'</ul>'+
     '<details><summary>Så kontrollerades importen</summary>'+
     (r.balances?'<p>Debet '+money(r.debit)+' · Kredit '+money(r.credit)+' · Skillnad '+money(r.debit-r.credit)+'</p>':'')+

@@ -210,6 +210,7 @@ views.assistant = () => {
     .filter((x) => !x.document_id && x.model !== 'bokpilot-rules-v1')
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   return (
+    (pastBook(S.year-1)?pastLookup(S.year-1):'')+
     (sieReports().length?row(link('assistant/sie','SIE-rapporter för '+S.year,'ClipboardCheck','button')):'')+
     (book() ? (S.param === 'period' ? periodAutomation() + periodChecklist() : periodChecklist() + periodAutomation()) : '') +
     panel(

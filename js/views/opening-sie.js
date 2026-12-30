@@ -1,4 +1,4 @@
-// Prior-year SIE stays local. Confirmed balances and the company chart are saved together.
+// Parse locally. Saving journal details is a separate choice from carrying forward balances.
 async function readSieSource(file) {
   if (!file?.size || file.size > 6000000) throw Error('Välj en SIE-fil på högst 6 MB.');
   const signal=S.busy.signal, bytes=new Uint8Array(await file.arrayBuffer());
@@ -44,11 +44,17 @@ function previousSie(text,openingOnly=false) {
     (!existing.has(stripe[0].account) || /\bstripe?\b/i.test(existing.get(stripe[0].account))) ? stripe[0] : null;
   const control=sieControl(text,current?'IB':'UB');
   const count=control.excluded;
+  let archive=null;
+  if(!current && count && !openingOnly){
+    try{archive=parsePastBooks(text,prev,org);}catch{ /* A balance-only export can still be used. */ }
+  }
   const detail=table(['Konto i filen','Saldo'],rows.map(r=>[esc(r.account+' · '+r.label),numberCell(r.amount)]));
   const body='<strong>'+esc(company().name)+' · '+iso+' – '+(current?year:prev)+'-12-31</strong>'+
     (current?'<p>Vill du bara hämta startsaldona för '+year+'?</p>':'<p>Vill du använda bokslutet för '+prev+' som start för '+year+'?</p>')+
     '<div class="sie-scope"><strong>'+rows.length+' saldon gäller från 1 januari '+year+' om du godkänner.</strong>'+
-    '<small>'+priorVoucherNote(count,true)+'</small></div>'+
+    (archive?'<label class="check"><input type="checkbox" name="archive" checked> Spara även '+count+
+      (count===1?' händelse':' händelser')+' i ett avslutat år</label><small>Du kan se vad som hände utan att det räknas igen i '+year+'.</small>':
+      '<small>'+priorVoucherNote(count,true)+'</small>')+'</div>'+
     (names.size?'<small>'+names.size+' konton från filen blir sökbara i Kontoplan.</small>':'')+
     (missing.length?'<small>'+ (missing.length===1?'Konto '+missing[0].account+' · '+esc(missing[0].label)+' läggs till.':missing.length+' nya konton läggs till från filen.')+'</small>':'')+
     (suggestion?'<label class="row"><input type="checkbox" name="stripe" checked> Använd '+esc(suggestion.account+' · '+suggestion.label)+' för Stripe även framöver</label>':'')+
@@ -56,13 +62,16 @@ function previousSie(text,openingOnly=false) {
     '<small>AI-ekonomen får bara antal och kategorier för att prioritera uppföljningen.</small>'+
     row(submit('Ja, importera '+rows.length+' saldon'),btn('close','Avbryt'));
   dialog('Startsaldon för '+year,formBox('previousSie',body));
-  $('#modal form').siePreview={w:S.w,year,org,rows,suggestion,start:iso,end,control,source:current?'IB':'UB',chart:Object.fromEntries(names)};
+  $('#modal form').siePreview={w:S.w,year,org,rows,suggestion,archive,start:iso,end,control,source:current?'IB':'UB',chart:Object.fromEntries(names)};
   return true;
 }
 forms.previousSie=async(p,f)=>{
   const d=f.siePreview;
   if(!d || S.w!==d.w || S.year!==d.year || !book() || openingLock())throw Error('Kontrollera företaget och året på nytt.');
   const stripe=p.stripe?d.suggestion?.account:null;
-  const result=await finance('sie-opening',{year:d.year,org:d.org,start:d.start,end:d.end,source:d.source,lines:d.rows,stripe,chart:d.chart,control:d.control},requestId(f));
+  const opening={year:d.year,org:d.org,start:d.start,end:d.end,source:d.source,lines:d.rows,stripe,chart:d.chart,control:d.control};
+  const result=p.archive && d.archive?
+    await unwrap(db.rpc('import_past_books',{w:d.w,y:d.year-1,p:d.archive,opening,k:requestId(f)}).abortSignal(S.busy.signal)):
+    await finance('sie-opening',opening,requestId(f));
   await finishSieReview(result,d.w,d.year,'settings/years',stripe);
 };
