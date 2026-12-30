@@ -65,6 +65,9 @@ const chatSteps={
   verify:['Kontrollerar belopp och kontoförslag','Belopp och kontoförslag granskade'],
   bank:['Jämför med företagets bankrader','Bankrader jämförda'],
   bankUnavailable:['Kunde inte läsa bankraderna','Kunde inte läsa bankraderna'],
+  stripeStatus:['Kontrollerar Stripe i Bokpilot','Stripe-inställningar kontrollerade'],
+  stripeSync:['Hämtar transaktioner och fakturor från Stripe','Hämtningen från Stripe klar'],
+  stripeCounts:['Räknar importerade Stripe-uppgifter','Stripe-uppgifter genomgångna'],
   report:['Hämtar periodens siffror','Periodens siffror hämtade'],
   checks:['Går igenom det som återstår','Öppna uppgifter granskade'],
   context:['Läser din fråga i sitt sammanhang','Frågan genomgången'],
@@ -98,6 +101,10 @@ function chatExplanation(row){
     }
   }else if(v){
     add('Underlag för svaret',r.basis);
+    if(r.stripe?.counts){
+      const n=r.stripe.counts;
+      add('Stripe i Bokpilot','Transaktioner '+n.transactions+' · Fakturor '+n.invoices+' · Betalda fakturor '+n.paidInvoices+' · Utbetalningar '+n.payouts);
+    }
     const record=({invoices:'den öppna fakturan',review:'det öppna underlaget',bank:'den valda bankraden',accounting:'den valda bokföringsposten'})[v.record];
     const sources=[v.report?'bokförda belopp för perioden':'',v.checks?'öppna uppgifter':'',record,v.history?'tidigare meddelanden i chatten':''].filter(Boolean);
     if(sources.length && (r.basis || record || r.intent!=='other'))
@@ -123,7 +130,13 @@ function chatMessage(row){
       next=link('review/'+doc.id,'Visa underlag','ArrowRight');
     }
   }else if(r.intent==='invoice')next=btn('aiDraft','Granska fakturautkast',row.id);
-  else if(r.intent==='stripe' && showStripe())next=link('stripe','Öppna Stripe','ArrowRight');
+  else if(r.intent==='stripe'){
+    const connected=admin() && data('connections')[0];
+    const canSync=connected && !r.stripe?.synced && r.start_day && r.end_day &&
+      !['restricted','unknown','none'].includes(r.stripe?.mode);
+    if(canSync)next=chatBtn('stripeSync',connected.key_mode==='test'?'Hämta testdata från Stripe':'Hämta från Stripe','RefreshCw',row.id);
+    if(showStripe() || admin())next+=link('stripe',admin() && !connected?'Anslut Stripe':'Öppna Stripe','ArrowRight');
+  }
   else if(r.intent==='vat')next=btn('answerVat','Visa momsrapport',row.id);
   else if(r.intent==='receipt')next=chatBtn('attach','Bifoga kvitto','Upload');
   else if(r.intent==='controls' && book())next=btn('answerChecks','Visa checklistan',row.id);
@@ -202,12 +215,13 @@ function chatImport(c){
   c.file=null;c.kind=null;c.open=false;
   history.pushState(null,'',bank?'#bank':'#in');render();pick();
 }
-async function sendChat(){
+async function sendChat(selectedPeriod){
   const c=chatState();
   if(c.pending || S.busy || !write() || (c.file && !c.kind) || (!c.draft.trim() && !c.file))return;
   c.error='';c.saved=null;
   const {screen,record}=chatScope(),file=c.file;
-  const payload={thread:c.thread,question:c.draft.trim()||'Granska '+categories[c.kind]?.toLowerCase(),period:period(),screen,record};
+  const payload={thread:c.thread,question:c.draft.trim()||'Granska '+categories[c.kind]?.toLowerCase(),period:selectedPeriod||period(),screen,record};
+  if(!file && admin() && data('connections')[0])payload.stripeConnection=data('connections')[0].id;
   const key=c.key ||= crypto.randomUUID();
   const current=()=>S.chat===c && write() && c.owner===[S.w,S.session?.user.id,member()?.role].join('/');
   try{
@@ -236,10 +250,14 @@ async function sendChat(){
       progress('document');
       const answer=await edge('analyse',{...payload,id:doc.id},'doc:'+doc.id,progress);
       if(answer.chat?.thread!==c.thread)throw Error('Underlaget har redan analyserats. Öppna det sparade underlaget.');
-    }else await edge('assistant',payload,key,progress);
+    }else {
+      const result=await edge('assistant',payload,key,progress);
+      if(!current())return;
+      if(result.stripe?.synced)c.synced=true;
+    }
     if(!current())return;
     if(c.steps.length)progress('sync');
-    if(file)await refresh();
+    if(file || c.synced)await refresh();
     else {
       const rows=await allRows('analyses');
       if(current())S.data.analyses=rows;
@@ -251,7 +269,7 @@ async function sendChat(){
     c.error=explain(e);
     if(c.saved)await refresh().catch(()=>{});
   }finally{
-    if(current()){c.pending='';c.steps=[];paintChat(true);}
+    if(current()){c.pending='';c.steps=[];c.synced=false;paintChat(true);}
   }
 }
 function hideChat(){
@@ -281,6 +299,15 @@ document.addEventListener('click',e=>{
   if(action==='ask'){
     if(c.file || c.draft.trim())return $('textarea',host)?.focus();
     c.draft=el.dataset.id;c.key=null;return sendChat();}
+  if(action==='stripeSync' && admin()){
+    const item=findRow('analyses',el.dataset.id),r=item?.result;
+    if(!r || item.actor!==S.session.user.id || item.workspace_id!==S.w || r.chat?.thread!==c.thread || r.intent!=='stripe')return;
+    if(c.file || c.draft.trim()){
+      c.error='Skicka eller ta bort ditt påbörjade meddelande först.';return paintChat(true);
+    }
+    c.draft='Hämta från Stripe';c.key=null;
+    return sendChat([r.start_day,r.end_day]);
+  }
   if(action==='match' && book()){hideChat();return actions.batch();}
   c.error='';c.saved=null;c.key=null;paintChat(!c.history);
 });
