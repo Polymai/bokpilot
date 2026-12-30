@@ -168,18 +168,38 @@ function previousStatements(){
     const end=year+'-12-31';
     const balances=data('openings').filter(o=>o.workspace_id===S.w && o.year===next.year);
     const start=next.sie_prior_start?.slice(0,10);
-    const receipt=data('analyses').find(a=>a.workspace_id===S.w && a.actor===S.session.user.id &&
+    const receipt=book() && data('analyses').find(a=>a.workspace_id===S.w && a.actor===S.session.user.id &&
       a.model==='bokpilot-rules-v1' && a.result?.intent==='sie-review' &&
       a.result.source==='UB' && a.result.year===next.year);
     if(balances.length && (start || receipt)){
       const range=start && start.slice(0,4)!==String(year)?start.slice(0,4)+'–'+year:String(year);
-      sources.push({year,label:range+' · Bokslut',start,end,next,balances});
+      sources.push({year,label:range+' · Saldon',start,end,next,balances,excluded:receipt?.result.excluded});
       continue;
     }
     const draft=book() && data('opening_drafts').find(d=>d.workspace_id===S.w && d.year===next.year);
     if(draft?.body?.rows?.length)sources.push({year,label:year+' · Årsredovisning',end,next,draft});
   }
   return sources.sort((a,b)=>b.year-a.year);
+}
+function priorVoucherNote(count,preview=false){
+  const verb=preview?'importeras':'importerades';
+  if(count===1)return 'En verifikation kontrollerades i filen men '+verb+' inte.';
+  if(Number.isInteger(count) && count>1)return count+' verifikationer kontrollerades i filen men '+verb+' inte.';
+  return 'Tidigare verifikationer ingår inte.';
+}
+function openingSummary(){
+  if(!book())return '';
+  const count=data('openings').filter(o=>o.workspace_id===S.w && o.year===S.year).length;
+  const draft=!count && storedOpening();
+  if(!count && !draft)return '';
+  const past=previousStatements().find(s=>s.next.year===S.year && s.balances);
+  const title=draft?'Årsredovisning '+(S.year-1)+' · Utkast':
+    past?'Bokslut '+past.year+' → '+S.year:'Ingående balanser '+S.year;
+  const text=draft?'Beloppen är sparade men används ännu inte i bokföringen.':
+    count+(count===1?' saldo':' saldon')+' gäller från 1 januari '+S.year+'.'+(past?' '+priorVoucherNote(past.excluded):'');
+  return '<section class="opening-summary'+(draft?' is-draft':'')+'">'+
+    icon(draft?'FileText':'CircleCheck')+'<div><strong>'+title+'</strong><p>'+text+'</p></div>'+
+    link(past?'yearEnd/'+past.year:'settings/years',draft?'Granska beloppen':'Visa saldon','ArrowRight')+'</section>';
 }
 views.yearEnd=()=>{
   const past=previousStatements().find(s=>String(s.year)===S.param);
@@ -200,9 +220,15 @@ views.yearEnd=()=>{
     return '<section><h3>'+title+'</h3>'+entries.map(r=>line(r.label,r.amount)).join('')+
       line('Summa',total(entries,r=>r.amount))+'</section>';
   };
-  return back+panel(balances?'Bokslut '+(start?start+' – ':'')+end:'Årsredovisning '+past.year,
-    '<p>'+(balances?'Saldon från SIE-filen som fördes över till '+next.year+'. Här visas bara saldon.':
-      'Belopp från den inlästa balansräkningen per '+end+'.')+'</p>'+
+  const current=next.year===S.year;
+  const registered=data('openings').some(o=>o.workspace_id===S.w && o.year===next.year);
+  const scope=balances?'De här saldona från SIE-filen används som ingående balanser den 1 januari '+next.year+'. '+priorVoucherNote(past.excluded):
+    'Belopp i årsredovisningen den '+end+'. '+(registered?'Registrerade startsaldon visas separat.':'Utkastet påverkar inte bokföringen.');
+  const jump=current && book()?row(link('settings/years',registered?'Visa ingående balanser för '+next.year:'Granska beloppen','ArrowRight'),
+    (balances && sieReports().some(a=>a.result.source==='UB'))?link('assistant/sie','Visa importrapport','FileText'):''):'';
+  return back+panel(balances?'Saldon vid årets slut '+past.year:'Årsredovisning '+past.year,
+    (balances && start?'<small>Räkenskapsår '+esc(start)+' – '+end+'</small>':'')+
+    '<p>'+scope+'</p>'+jump+
     '<div class="past-balances">'+section('1','Tillgångar')+section('2','Eget kapital och skulder')+'</div>',
     badge('Läsvy'));
 };

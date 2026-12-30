@@ -18,7 +18,8 @@ views.exchange = () =>
         formBox(
           'sie',
           field('file', 'SIE-fil från din redovisningsbyrå eller ditt bokföringsprogram', '', 'file', 'accept=".se,.si,.sie,.se1,.se2,.se3,.se4" required')+
-          '<small>Välj bokslutet för '+(S.year-1)+' eller bokföringen för '+S.year+'.</small>',
+          '<small><strong>Fil för '+(S.year-1)+'</strong> · Saldon förs över till '+S.year+'. Verifikationerna stannar i filen.</small>'+
+          '<small><strong>Fil för '+S.year+'</strong> · Du kan importera årets bokföring med verifikationer.</small>',
           'Kontrollera fil',
         ),
       )

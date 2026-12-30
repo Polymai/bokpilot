@@ -81,7 +81,7 @@ function navigation() {
       text + counter + '</a>';
   };
   const html = navSections.map(section => section.map(item).join('')).join('<hr>');
-  return { html, title: S.page==='yearEnd'?'Tidigare bokslut':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
+  return { html, title: S.page==='yearEnd'?'Tidigare år':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
     payroll: 'Personal & löner' })[S.page] || title };
 }
 function yearPicker(){
@@ -91,7 +91,7 @@ function yearPicker(){
   const value=viewing?'prior-'+S.param:S.year;
   return '<select aria-label="Räkenskapsår" data-change="year" class="'+(viewing?'past-year':'')+'">'+
     (viewing && !past.some(([key])=>key===value)?'<option disabled selected>Historik</option>':'')+
-    options(years,value)+(past.length?'<optgroup label="Tidigare bokslut">'+options(past,value)+'</optgroup>':'')+'</select>'+
+    options(years,value)+(past.length?'<optgroup label="Tidigare år · Endast saldon">'+options(past,value)+'</optgroup>':'')+'</select>'+
     (viewing?'':'<select aria-label="Period" data-change="month">'+options([['','Hela året'],...months.map((m,i)=>[String(i+1).padStart(2,'0'),m])],S.month)+'</select>');
 }
 function shell() {

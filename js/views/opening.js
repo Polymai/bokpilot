@@ -20,11 +20,11 @@ function openingSettings(){
   const mode=draft?.w===S.w && draft.year===year ? draft.mode : '';
   const choice=(id,ic,title,sub)=>'<button type="button" class="opening-choice" data-do="chooseOpening" data-id="'+id+'">'+
     icon(ic)+'<span><strong>'+esc(title)+'</strong><small>'+esc(sub)+'</small></span>'+icon('ChevronRight')+'</button>';
-  const list=choice('sie','Upload','Importera SIE-fil','Från tidigare bokföring.')+
+  const list=choice('sie','Upload','Importera SIE-fil','För över saldon till 1 januari '+year+'.')+
     choice('pdf','Sparkles','Läs in årsredovisning med AI','Läs in belopp och svara på enkla frågor.')+
     choice('manual','Pencil','Ange manuellt','Fyll i belopp per konto.');
   let body='';
-  if(current.length)body=table(['Konto','Saldo'],current.map(o=>[link('reports/ledger/'+o.account,o.account+' · '+(data('accounts').find(a=>a.code===o.account)?.name||'')),numberCell(o.amount)]));
+  if(current.length)body='<small>De här beloppen används i bokföringen från 1 januari '+year+'.</small>'+table(['Konto','Saldo'],current.map(o=>[link('reports/ledger/'+o.account,o.account+' · '+(data('accounts').find(a=>a.code===o.account)?.name||'')),numberCell(o.amount)]));
   else if(!book())body=empty('Inga registrerade saldon.');
   else if(lock)body=empty(lock)+(previous?guideOpening(resumeOpening(previous),true):'');
   else if(mode==='guide')body=guideOpening(draft);

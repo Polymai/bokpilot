@@ -47,14 +47,15 @@ function previousSie(text,openingOnly=false) {
   const detail=table(['Konto i filen','Saldo'],rows.map(r=>[esc(r.account+' · '+r.label),numberCell(r.amount)]));
   const body='<strong>'+esc(company().name)+' · '+iso+' – '+(current?year:prev)+'-12-31</strong>'+
     (current?'<p>Vill du bara hämta startsaldona för '+year+'?</p>':'<p>Vill du använda bokslutet för '+prev+' som start för '+year+'?</p>')+
-    '<small>'+ (count===1?'Den gamla verifikationen följer inte med.':count?'De '+count+' gamla verifikationerna följer inte med.':'Bara kontosaldon förs över.')+'</small>'+
+    '<div class="sie-scope"><strong>'+rows.length+' saldon gäller från 1 januari '+year+' om du godkänner.</strong>'+
+    '<small>'+priorVoucherNote(count,true)+'</small></div>'+
     (names.size?'<small>'+names.size+' konton från filen blir sökbara i Kontoplan.</small>':'')+
     (missing.length?'<small>'+ (missing.length===1?'Konto '+missing[0].account+' · '+esc(missing[0].label)+' läggs till.':missing.length+' nya konton läggs till från filen.')+'</small>':'')+
     (suggestion?'<label class="row"><input type="checkbox" name="stripe" checked> Använd '+esc(suggestion.account+' · '+suggestion.label)+' för Stripe även framöver</label>':'')+
     '<details><summary>Visa '+rows.length+' saldon</summary>'+detail+'</details>'+
     '<small>AI-ekonomen får bara antal och kategorier för att prioritera uppföljningen.</small>'+
     row(submit('Ja, importera '+rows.length+' saldon'),btn('close','Avbryt'));
-  dialog('Tidigare bokföring',formBox('previousSie',body));
+  dialog('Startsaldon för '+year,formBox('previousSie',body));
   $('#modal form').siePreview={w:S.w,year,org,rows,suggestion,start:iso,end,control,source:current?'IB':'UB',chart:Object.fromEntries(names)};
   return true;
 }

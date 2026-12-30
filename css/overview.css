@@ -14,6 +14,12 @@
 .start-links{justify-content:space-between}
 .start-body .start-hint{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin:10px 0 24px}
 .start-body h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;margin:0 0 10px}
+.opening-summary,.sie-scope{background:#edf7f4;border-radius:12px;padding:14px 18px;line-height:1.45}
+.opening-summary{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:6px 12px;border:1px solid #cfe6df}
+.opening-summary>svg{color:var(--green);align-self:start;margin-top:2px;width:20px;height:20px}
+.opening-summary p,.sie-scope small{display:block;color:var(--muted);font-size:14px;margin:3px 0 0}
+.opening-summary.is-draft{background:white;border-color:var(--border)}
+@media(max-width:720px){.opening-summary{grid-template-columns:20px minmax(0,1fr);padding:14px}.opening-summary a{grid-column:2;justify-self:start}}
 .start-later{gap:6px 16px}
 .start-later small{color:var(--muted)}
 .home-overview{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:16px}

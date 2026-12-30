@@ -63,16 +63,17 @@ function canStartBooks(){
 }
 function startBooks(){
   const returning=profileYear()?.started_empty;
+  const heading='Ta med saldon från '+(S.year-1);
   const option=(id,ic,title,detail)=>'<button type="button" class="start-option" data-do="startBooks" data-id="'+id+'">'+
     '<span>'+icon(ic)+'</span><span><strong>'+title+'</strong><small>'+detail+'</small></span>'+icon('ChevronRight')+'</button>';
   return '<section class="start-books"><div class="start-body">'+
     '<span class="start-year">Räkenskapsår '+S.year+'</span>'+
-    (returning?'<h2>Importera tidigare bokföring</h2>':
+    (returning?'<h2>'+heading+'</h2>':
       '<h2>Kom igång med Bokpilot</h2>'+
       btn('startBooks','Börja utan import','new','primary','ArrowRight')+
       '<small class="start-hint">Du kan lägga till tidigare saldon fram till årets första bokföring.</small>'+
-      '<h3>Importera tidigare bokföring '+badge('Valfritt')+'</h3>')+
-    option('sie','Upload','Importera SIE-fil','Från din redovisningsbyrå eller ditt bokföringsprogram.')+
+      '<h3>'+heading+' '+badge('Valfritt')+'</h3>')+
+    option('sie','Upload','Importera SIE-fil','Ta med förra årets saldon eller importera bokföringen för '+S.year+'.')+
     option('pdf','FileText','Importera årsredovisning','AI läser av balansräkningen i din PDF.')+
     '<div class="row start-links">'+btn('chooseOpening','Ange saldon manuellt','manual','quiet','Pencil')+
     (returning?link('dashboard','Till översikten','ArrowLeft'):'')+'</div>'+
@@ -170,8 +171,8 @@ views.dashboard = () => {
   const start=canStartBooks();
   const offerImport=start && profileYear()?.started_empty;
   if(offerImport && S.param==='setup')return startBooks();
-  return (start && !offerImport?startBooks():'')+
-    (offerImport?'<div class="row spread start-later">'+link('dashboard/setup','Importera tidigare bokföring','Upload')+
+  return (start && !offerImport?startBooks():openingSummary())+
+    (offerImport?'<div class="row spread start-later">'+link('dashboard/setup','Ta med saldon från '+(S.year-1),'Upload')+
       '<small>Valfritt fram till årets första bokföring.</small></div>':'')+
     (admin() && !salesProfile()?paymentSettings():'')+homeTasks()+
     stats([['Omsättning',income,'reports/result'],['Kostnader',cost,'reports/result'],['Resultat',profit,'reports/result']])+
