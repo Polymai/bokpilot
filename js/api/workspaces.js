@@ -20,7 +20,7 @@ async function selectCompany(id) {
   $('#app').innerHTML = '<div class="spinner"></div>';
   if (!id) return render();
   try {
-    await refresh(true);
+    await refresh();
     if (S.w === id) {
       try {
         sessionStorage.setItem(companyPreference(), id);
@@ -37,7 +37,7 @@ async function selectCompany(id) {
     return;
   }
 }
-async function refresh(first = false) {
+async function refresh() {
   let w = S.w;
   if (!w) return;
   const memberships = await allRows('workspace_members');
@@ -88,8 +88,13 @@ async function refresh(first = false) {
   const rows = await Promise.all(names.map((n) => allRows(n, !['rules', 'plans'].includes(n))));
   if (w !== S.w) return;
   S.data = { workspace_members: memberships, ...Object.fromEntries(names.map((n, i) => [n, rows[i]])) };
-  if (first && !data('years').some((r) => r.year === S.year))
-    S.year = Math.max(...data('years').map((r) => r.year));
+  const openYears=data('years').filter(y=>y.workspace_id===w && !y.closed).map(y=>y.year);
+  if(openYears.length && !openYears.includes(S.year)){
+    S.year=Math.max(...openYears);
+    S.month='';
+    S.sie=null;
+    S.openingView=null;
+  }
   await loadReport();
   if (previousRole && previousRole !== member()?.role) {
     $('#modal').close();

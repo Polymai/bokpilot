@@ -182,6 +182,14 @@ function previousStatements(){
   }
   return sources.sort((a,b)=>b.year-a.year);
 }
+// A draft can be reviewed via settings. It is not a registered year.
+function historyYears(){
+  const previous=previousStatements().filter(s=>s.balances || data('openings').some(o=>
+    o.workspace_id===S.w && o.year===s.next.year)).map(s=>({...s,range:s.label.split(' · ')[0]}));
+  const closed=data('years').filter(y=>y.workspace_id===S.w && y.closed)
+    .map(({year})=>({year,range:String(year),closed:true}));
+  return [...closed,...previous].sort((a,b)=>b.year-a.year);
+}
 function priorVoucherNote(count,preview=false){
   if(Number.isInteger(count) && count>0)return (count===1?'En händelse':count+' händelser')+
     (preview?' stannar i filen.':' finns bara i SIE-filen.');
@@ -206,7 +214,9 @@ function openingSummary(){
     link(past?'yearEnd/'+past.year:'settings/years',draft?'Granska beloppen':'Visa saldon','ArrowRight')+'</section>';
 }
 views.yearEnd=()=>{
-  const past=previousStatements().find(s=>String(s.year)===S.param);
+  const selected=historyYears().find(s=>String(s.year)===S.param);
+  const past=selected?.closed?closedStatement(selected.year):
+    selected || previousStatements().find(s=>String(s.year)===S.param && s.draft);
   const back=link('dashboard','Till översikten för '+S.year,'ArrowLeft');
   if(!past)return back+empty('Det finns inget sparat bokslutsunderlag för det här året.');
   const {start,end,next,balances,draft}=past;

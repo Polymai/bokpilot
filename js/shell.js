@@ -32,6 +32,7 @@ const navSections = [
       ['planning', 'Budget & prognos'],
     ]],
     ['closing', 'Bokslut', 'ClipboardCheck'],
+    ['historyYears', 'Tidigare år', 'CalendarDays', historyLinks],
   ],
   [
     ['admin', 'Admin', 'Settings', adminLinks],
@@ -46,7 +47,13 @@ const navSections = [
     ]],
   ],
 ];
+function historyLinks() {
+  const links=historyYears().map(s=>['yearEnd/'+s.year,s.range]);
+  if(links.length && book() && !openingLock())links.push(['exchange/start','Importera tidigare år','Upload']);
+  return links;
+}
 function currentNavPath() {
+  if (S.page === 'yearEnd') return 'yearEnd/' + S.param;
   if (S.page === 'settings') return settingsPath();
   if (S.page === 'editor') return 'invoices';
   if (S.page === 'review') {
@@ -70,6 +77,7 @@ function navigation() {
     const text = (glyph ? icon(glyph) : '') + esc(label);
     if (children) {
       if(typeof children==='function') children=children();
+      if(!children.length)return '';
       const current = children.some(([id]) => id === active);
       return '<details name="menu-section"' + (current ? ' open class="current"' : '') + '><summary>' +
         text + icon('ChevronRight') + '</summary>' + children.map(item).join('') + '</details>';
@@ -85,13 +93,12 @@ function navigation() {
     payroll: 'Personal & löner' })[S.page] || title };
 }
 function yearPicker(){
-  const years=data('years').filter(y=>y.workspace_id===S.w).map(y=>y.year).sort((a,b)=>b-a);
-  const past=previousStatements().map(s=>['prior-'+s.year,s.label]);
+  const years=data('years').filter(y=>y.workspace_id===S.w && !y.closed).map(y=>y.year).sort((a,b)=>b-a);
   const viewing=S.page==='yearEnd';
-  const value=viewing?'prior-'+S.param:S.year;
+  const past=viewing && historyYears().find(s=>String(s.year)===S.param);
+  const label=viewing?'<option value="" disabled selected>'+esc(past?.range || 'Tidigare år')+'</option>':'';
   return '<select aria-label="Räkenskapsår" data-change="year" class="'+(viewing?'past-year':'')+'">'+
-    (viewing && !past.some(([key])=>key===value)?'<option disabled selected>Historik</option>':'')+
-    options(years,value)+(past.length?'<optgroup label="Tidigare år">'+options(past,value)+'</optgroup>':'')+'</select>'+
+    label+options(years,viewing?'':S.year)+'</select>'+
     (viewing?'':'<select aria-label="Period" data-change="month">'+options([['','Hela året'],...months.map((m,i)=>[String(i+1).padStart(2,'0'),m])],S.month)+'</select>');
 }
 function shell() {
@@ -141,13 +148,7 @@ changes.company = async (el) => {
   go('dashboard');
 };
 changes.year = async (el) => {
-  if(el.value.startsWith('prior-')){
-    const past=previousStatements().find(s=>'prior-'+s.year===el.value);
-    if(past)go('yearEnd/'+past.year);
-    else render();
-    return;
-  }
-  if(!data('years').some(y=>y.workspace_id===S.w && y.year===+el.value))return render();
+  if(!data('years').some(y=>y.workspace_id===S.w && !y.closed && y.year===+el.value))return render();
   const fromHistory=S.page==='yearEnd';
   S.year = +el.value;
   S.openingView = null;

@@ -80,6 +80,29 @@ forms.savePast=async(_,f)=>{
   if(S.w===w)render();
 };
 
+// Build the same read-only view from a year closed here, without changing the working year.
+function closedStatement(year){
+  const own=r=>r.workspace_id===S.w;
+  const inYear=r=>own(r) && r.year===year;
+  const names=Object.fromEntries(data('accounts').filter(own).map(a=>[a.code,a.name]));
+  const events=new Map(data('vouchers').filter(inYear).map(v=>[v.id,{
+    day:v.day,ref:v.series+' '+v.number,title:v.title,lines:[]
+  }]));
+  const final={},res={};
+  for(const o of data('openings').filter(inYear))final[o.account]=o.amount;
+  for(const line of data('entries')){
+    const event=events.get(line.voucher_id);
+    if(!own(line) || !event)continue;
+    const {account,amount}=line;
+    event.lines.push({account,amount});
+    const sums=/^[12]/.test(account)?final:res;
+    sums[account]=(sums[account]||0)+amount;
+  }
+  const first=firstFiscalStart();
+  const start=first?.startsWith(year+'-')?first:year+'-01-01',end=year+'-12-31';
+  const balances=Object.entries(final).filter(([,n])=>n).map(([account,amount])=>({account,amount}));
+  return {year,next:{year:year+1},balances,body:{start,end,names,events:[...events.values()],res}};
+}
 function pastTotals(res){
   // Account 8999 transfers the year's result. Counting it as a cost would hide the profit.
   let income=0,cost=0;
@@ -132,9 +155,9 @@ inputs.oldSearch=el=>{
   $('[role=status]',box).textContent=count?count+' av '+items.length+' händelser':'Ingen träff. Prova ett annat sökord.';
 };
 function pastResults(past){
-  const {body,next}=past;
+  const {body}=past;
   const totals=pastTotals(body.res);
-  const compare=S.year===next.year && !S.month && data('vouchers').some(v=>v.year===S.year && v.workspace_id===S.w);
+  const compare=S.year>past.year && !S.month && data('vouchers').some(v=>v.year===S.year && v.workspace_id===S.w);
   const now=compare?pastTotals(Object.fromEntries(S.report.map(r=>[r.account,r.movement]))):[];
   const names=['Intäkter','Kostnader inklusive skatt','Resultat efter skatt'];
   const row=(name,value)=>'<div class="old-line"><span>'+esc(name)+'</span><b>'+money(value||0)+'</b></div>';
@@ -144,7 +167,7 @@ function pastResults(past){
   return '<div class="past-balances"><section>'+group(true,names[0])+'</section><section>'+group(false,names[1])+'</section></div>'+
     row(names[2],totals[2])+(compare?'<details><summary>Jämför med '+S.year+'</summary><p>Jämförelsen gäller hela tidigare perioden och det som hittills bokförts för '+S.year+'.</p>'+
     '<div class="past-balances">'+[totals,now].map((s,i)=>'<section><h3>'+(i?S.year:esc(body.start+' – '+body.end))+'</h3>'+s.map((n,j)=>row(names[j],n)).join('')+'</section>').join('')+'</div></details>':
-    '<small>'+(S.month?'Välj Hela året på översikten för att jämföra.':'Du kan jämföra med '+next.year+' när du har bokfört årets första händelse.')+'</small>');
+    '<small>'+(S.month?'Välj Hela året på översikten för att jämföra.':'Du kan jämföra med '+S.year+' när du har bokfört årets första händelse.')+'</small>');
 }
 function pastPage(past,back,balances){
   const {body,year,next}=past;
