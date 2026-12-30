@@ -14,12 +14,8 @@
 .start-links{justify-content:space-between}
 .start-body .start-hint{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin:10px 0 24px}
 .start-body h3{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:15px;margin:0 0 10px}
-.opening-summary,.sie-scope{background:#edf7f4;border-radius:12px;padding:14px 18px;line-height:1.45}
-.opening-summary{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:center;gap:6px 12px;border:1px solid #cfe6df}
-.opening-summary>svg{color:var(--green);align-self:start;margin-top:2px;width:20px;height:20px}
-.opening-summary p,.sie-scope small{display:block;color:var(--muted);font-size:14px;margin:3px 0 0}
-.opening-summary.is-draft{background:white;border-color:var(--border)}
-@media(max-width:720px){.opening-summary{grid-template-columns:20px minmax(0,1fr);padding:14px}.opening-summary a{grid-column:2;justify-self:start}}
+.sie-scope{background:#edf7f4;border-radius:12px;padding:14px 18px;line-height:1.45}
+.sie-scope small{display:block;color:var(--muted);font-size:14px;margin:3px 0 0}
 .start-later{gap:6px 16px}
 .start-later small{color:var(--muted)}
 .home-overview{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(320px,1fr);gap:16px}
@@ -171,4 +167,13 @@ header select[data-change=year].past-year{width:auto;max-width:calc(100% - 60px)
   .old-event summary{gap:6px}
   .old-intro strong{font-size:15px}
   .old-event summary b{max-width:47%;overflow-wrap:anywhere}
+}
+
+@media(max-width:600px){
+  .booked-events{min-width:0}
+  .booked-events :is(th,td){padding-inline:4px}
+  .booked-events th button.quiet{padding-inline:0;min-width:0}
+  .booked-events td:nth-child(3){white-space:normal;overflow-wrap:anywhere;width:100%}
+  .booked-events td:first-child{white-space:nowrap}
+  .booked-events .money{white-space:nowrap}
 }

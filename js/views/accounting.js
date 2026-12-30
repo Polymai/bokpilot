@@ -1,5 +1,5 @@
 function voucherList(list) {
-  return table(
+  return '<div class="booked-events">'+table(
     ['Nr', 'Datum', 'Beskrivning', 'Belopp'],
     list.map((v) => [
       link('accounting/' + v.id, v.series + v.number),
@@ -7,8 +7,8 @@ function voucherList(list) {
       esc(v.title),
       numberCell(total(journal(v.id), (l) => Math.max(0, l.amount))),
     ]),
-    'Inga verifikationer för perioden.',
-  );
+    'Inga bokförda händelser för perioden.',
+  )+'</div>';
 }
 function entryLine(x = {}) {
   const hint=x.missing?x.account+' · Lägg till i förslaget eller byt konto':'Välj balanskonto';
@@ -18,7 +18,7 @@ actions.journal = (type) => showJournal(type);
 function showJournal(type, balances) {
   if(type==='opening' && (!book() || openingLock()))throw Error('Ingående balanser är låsta.');
   dialog(
-    type === 'opening' ? 'Ingående balans' : 'Ny verifikation',
+    type === 'opening' ? 'Ingående balans' : 'Bokför manuellt',
     formBox(
       'journal',
       (type === 'opening'
@@ -98,7 +98,7 @@ views.accounting = () => {
       payment = data('settlements').find((z) => z.voucher_id === x.id),
       rev = data('vouchers').find((v) => v.correction === x.id);
     return (
-      row(link('accounting', 'Alla verifikationer', 'ArrowLeft'), badge(x.day), badge(x.series + x.number)) +
+      row(link('accounting', 'Alla bokförda händelser', 'ArrowLeft'), badge(x.day), badge(x.series + x.number)) +
       panel(
         x.title,
         table(
@@ -127,15 +127,15 @@ views.accounting = () => {
   }
   return (
     panel(
-      'Verifikationer',
+      'Händelser under perioden',
       voucherList(
         data('vouchers')
           .filter(within)
           .sort((a, b) => b.day.localeCompare(a.day)),
       ),
-      book() ? btn('journal', 'Ny verifikation', 'manual', 'primary', 'Plus') : '',
+      book() ? btn('journal', 'Bokför manuellt', 'manual', 'primary', 'Plus') : '',
     ) +
-    row(link('accounts','Kontoplan','BookOpen'),link('accounts/bas','Sök i BAS 2026','Search'))
+    row(link('accounts','Bokföringskonton','BookOpen'),link('accounts/bas','Sök i BAS 2026','Search'))
   );
 };
 actions.account = () =>

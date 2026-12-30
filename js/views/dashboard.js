@@ -26,7 +26,7 @@ function extraTasks(checks) {
   if (admin() && usesPayment('invoice') && !data('vouchers').length && !company().pay_to)
     tasks.push(['settings', 'Fyll i betalningsuppgifter', 'Mitt företag']);
   const reminder=openingReminder();
-  if(reminder)tasks.unshift(['settings/years','Vid årets början · '+S.year,reminder]);
+  if(reminder)tasks.unshift(['settings/years','Slutför importen av startsaldon för '+S.year,reminder]);
   return tasks;
 }
 function taskCount() {
@@ -171,7 +171,7 @@ views.dashboard = () => {
   const start=canStartBooks();
   const offerImport=start && profileYear()?.started_empty;
   if(offerImport && S.param==='setup')return startBooks();
-  return (start && !offerImport?startBooks():openingSummary())+
+  return (start && !offerImport?startBooks():'')+
     (offerImport?'<div class="row spread start-later">'+link('dashboard/setup','Ta med saldon från '+(S.year-1),'Upload')+
       '<small>Valfritt fram till årets första bokföring.</small></div>':'')+
     (admin() && !salesProfile()?paymentSettings():'')+homeTasks()+
@@ -180,5 +180,5 @@ views.dashboard = () => {
     panel('Att hålla koll på',[['Kassa och bank',cash,'reports/balance'],['Obetalt av kunder',due,'invoices'],['Moms att redovisa',vat,'reports/vat']].filter(([,amount,path])=>path!=='invoices'||showInvoices()||amount).map(([label,amount,path])=>
       '<a class="home-amount" href="#'+path+'"><span>'+label+'</span><strong>'+money(amount===0?0:amount)+'</strong>'+icon('ChevronRight')+'</a>').join(''))+'</div>'+
     (data('bank_rows').some(within)?bankFlow():panel('Bank',link('bank','Importera kontoutdrag','Upload')))+
-    panel('Senaste verifikationer',voucherList(recent),link('accounting','Visa alla'));
+    panel('Senast bokförda händelser',voucherList(recent),link('accounting','Visa alla'));
 };

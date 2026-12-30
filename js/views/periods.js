@@ -195,24 +195,6 @@ function priorVoucherNote(count,preview=false){
     (preview?' stannar i filen.':' finns bara i SIE-filen.');
   return 'Bara saldon följer med.';
 }
-function openingSummary(){
-  if(!book())return '';
-  const count=data('openings').filter(o=>o.workspace_id===S.w && o.year===S.year).length;
-  const draft=!count && storedOpening();
-  if(!count && !draft)return '';
-  const past=previousStatements().find(s=>s.next.year===S.year && s.balances);
-  if(past?.body)return '<section class="opening-summary">'+icon('CircleCheck')+
-    '<div><strong>Tidigare bokföring · '+esc(past.label.split(' · ')[0])+'</strong><p>'+
-    past.body.events.length+' händelser sparade. '+count+' saldon följer med till '+S.year+'.</p></div>'+
-    link('yearEnd/'+past.year,'Visa tidigare år','ArrowRight')+'</section>';
-  const title=draft?'Årsredovisning '+(S.year-1)+' · Utkast':
-    past?'Bokslut '+past.year+' → '+S.year:'Ingående balanser '+S.year;
-  const text=draft?'Beloppen är sparade men används ännu inte i bokföringen.':
-    count+(count===1?' saldo':' saldon')+' gäller från 1 januari '+S.year+'.'+(past?' '+priorVoucherNote(past.excluded):'');
-  return '<section class="opening-summary'+(draft?' is-draft':'')+'">'+
-    icon(draft?'FileText':'CircleCheck')+'<div><strong>'+title+'</strong><p>'+text+'</p></div>'+
-    link(past?'yearEnd/'+past.year:'settings/years',draft?'Granska beloppen':'Visa saldon','ArrowRight')+'</section>';
-}
 views.yearEnd=()=>{
   const selected=historyYears().find(s=>String(s.year)===S.param);
   const past=selected?.closed?closedStatement(selected.year):

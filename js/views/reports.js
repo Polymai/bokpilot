@@ -1,13 +1,17 @@
 const reportTypes = {
   result: 'Resultat',
   balance: 'Balans',
-  ledger: 'Huvudbok',
-  journal: 'Grundbok',
+  ledger: 'Bokföring per konto',
   vat: 'Moms',
   tax: 'Skattekonto',
 };
+// The old journal link uses the same chronological list and account filter.
+function reportType(){
+  if(S.param==='journal')return 'ledger';
+  return Object.hasOwn(reportTypes,S.param)?S.param:'result';
+}
 views.reports = () => {
-  let [type, account] = [S.param || 'result', location.hash.split('/')[2]],
+  let [type, account] = [reportType(), location.hash.split('/')[2]],
     list = S.report.filter((r) =>
       (({ result: /^[3-8]/, balance: /^[12]/, vat: /^26[1-4]/, tax: /^1630$/ })[type] || /.*/).test(
         r.account,
@@ -16,13 +20,13 @@ views.reports = () => {
   const vatRows = ['05', '10', '11', '12', '42', '48']
     .map((code) => [code, S.report.filter((r) => r.vat === code)])
     .filter(([, rs]) => rs.length);
-  let details = ['ledger', 'journal'].includes(type),
+  let details = type === 'ledger',
     lines = ledger().filter((e) => !account || e.account === account);
   return (
     tabs('reports', reportTypes, type) +
     (type==='balance'?openingReportNote():'') +
     panel(
-      reportTypes[type] || 'Rapport',
+      details ? 'Bokföringsrader under perioden' : reportTypes[type],
       row(
         badge(period().join(' – ')),
         btn('print', 'Skriv ut', '', 'quiet', 'Printer'),
@@ -41,7 +45,7 @@ views.reports = () => {
         (details
           ? select('acc', 'Konto', [['', 'Alla'], ...accountOptions()], account, 'data-change="ledger"') +
             table(
-              ['Datum', 'Verifikation', 'Konto', 'Text', 'Debet', 'Kredit'],
+              ['Datum', 'Nr', 'Konto', 'Beskrivning', 'Debet', 'Kredit'],
               lines.map((e) => [
                 e.day,
                 link('accounting/' + e.voucher_id, e.series + e.number),

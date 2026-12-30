@@ -37,13 +37,12 @@ const navSections = [
   [
     ['admin', 'Admin', 'Settings', adminLinks],
     ['advanced', 'Avancerat', 'BookOpen', [
-      ['accounting', 'Bokföring'],
-      ['accounts', 'Kontoplan'],
-      ['periods', 'Perioder'],
-      ['reports/ledger', 'Huvudbok'],
-      ['reports/journal', 'Grundbok'],
-      ['documents', 'Dokumentarkiv'],
-      ['exchange', 'Import & export'],
+      ['accounting', 'Bokförda händelser'],
+      ['documents', 'Alla underlag'],
+      ['reports/ledger', 'Bokföring per konto'],
+      ['accounts', 'Bokföringskonton'],
+      ['periods', 'År och månader'],
+      ['exchange', 'Import och export'],
     ]],
   ],
 ];
@@ -63,8 +62,20 @@ function currentNavPath() {
     return 'documents';
   }
   if (S.page === 'registers') return 'registers/' + (Object.hasOwn(contactTypes, S.param) ? S.param : 'customer');
-  if (S.page === 'reports') return 'reports/' + (Object.hasOwn(reportTypes, S.param) ? S.param : 'result');
+  if (S.page === 'reports') return 'reports/' + reportType();
   return S.page;
+}
+function advancedHint(path){
+  if(S.param && S.page!=='reports')return '';
+  const hints={
+    accounting:'Öppna en händelse för att se hur den bokfördes och vilka underlag som hör till.',
+    documents:'Här hittar du uppladdade kvitton, fakturor och andra dokument.',
+    'reports/ledger':'Alla bokföringsrader visas i datumordning. Välj ett konto för att följa just det kontot.',
+    accounts:'Sök i kontoplanen för att se vilket konto som används för en viss typ av köp eller försäljning.',
+    periods:'Se vilka månader som är öppna eller låsta. En låst månad kan inte öppnas igen.',
+    exchange:'Läs in bokföring från en SIE-fil eller ladda ner bokföringen för vald period.'
+  };
+  return Object.hasOwn(hints,path)?'<small>'+hints[path]+'</small>':'';
 }
 function navigation() {
   const active = currentNavPath();
@@ -89,7 +100,7 @@ function navigation() {
       text + counter + '</a>';
   };
   const html = navSections.map(section => section.map(item).join('')).join('<hr>');
-  return { html, title: S.page==='yearEnd'?'Tidigare år':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
+  return { html, hint: advancedHint(active), title: S.page==='yearEnd'?'Tidigare år':S.page==='exchange' && S.param==='start' ? 'Importera SIE-fil' : ({ editor: 'Fakturabyggare', review: 'Granska underlag', out: 'Inköp & utlägg',
     payroll: 'Personal & löner' })[S.page] || title };
 }
 function yearPicker(){
@@ -102,7 +113,7 @@ function yearPicker(){
     (viewing?'':'<select aria-label="Period" data-change="month">'+options([['','Hela året'],...months.map((m,i)=>[String(i+1).padStart(2,'0'),m])],S.month)+'</select>');
 }
 function shell() {
-  const { html, title } = navigation();
+  const { html, hint, title } = navigation();
   return `<div class="app-shell"><div class="backdrop" data-do="menu"></div><aside id="drawer"><div class="row spread">${wordmark}${btn('menu', 'Stäng', '', 'mobile quiet', 'X')}</div>
  ${select(
    'workspace',
@@ -116,7 +127,7 @@ function shell() {
  <div class="workspace"><header><button type="button" class="mobile" data-do="menu" aria-label="Meny" aria-expanded="false" aria-controls="drawer">${icon('Menu')}</button>
  <strong>${esc(company().name)}</strong>
  ${yearPicker()}
- </header><main class="content"><div class="row spread"><h1>${title}</h1>${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', salesLabel(), 'ArrowDownLeft', 'button'), usesPayment('invoice') ? link('editor', 'Ny faktura', 'Plus', 'button primary') : '') : ''}</div>${views[S.page]()}</main></div></div>`;
+ </header><main class="content"><div class="row spread">${hint?'<div><h1>'+title+'</h1>'+hint+'</div>':'<h1>'+title+'</h1>'}${S.page === 'dashboard' && write() && S.param!=='setup' ? row(link('out', 'Kvitto eller utlägg', 'Upload', 'button'), link('in', salesLabel(), 'ArrowDownLeft', 'button'), usesPayment('invoice') ? link('editor', 'Ny faktura', 'Plus', 'button primary') : '') : ''}</div>${views[S.page]()}</main></div></div>`;
 }
 actions.menu = () => {
   let el = $('.app-shell');
